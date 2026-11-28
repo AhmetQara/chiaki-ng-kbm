@@ -268,6 +268,8 @@ private:
     bool event(QEvent *event) override;
     bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
     void updateMouseLookCapture();
+    // macOS: receives relative mouse packets from the NSEvent monitor (mouselook_mac.mm)
+    static void platformRawMouse(void *ctx, int dx, int dy, uint16_t button_flags);
     bool mouse_look_raw_registered = false;
     bool mouse_look_captured = false;
     QTimer *mouse_look_capture_timer = nullptr;

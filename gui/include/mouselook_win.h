@@ -1,5 +1,6 @@
-// Mouse look support: Windows raw-input helpers kept out of the big Qt files so
-// they don't have to include <windows.h>.
+// Mouse look support: platform helpers kept out of the big Qt files so they don't
+// have to include <windows.h> or AppKit. Windows: src/mouselook_win.cpp (raw input).
+// macOS: src/mouselook_mac.mm (NSEvent monitor + Quartz cursor lock).
 #ifndef CHIAKI_GUI_MOUSELOOK_WIN_H
 #define CHIAKI_GUI_MOUSELOOK_WIN_H
 
@@ -33,5 +34,12 @@ void MouseLookClipCursor(void *hwnd, bool on);
 
 // Short, non-blocking sound: one when a mode turns on, another when it turns off.
 void MouseLookBeep(bool on);
+
+// macOS only: relative mouse packets are pushed from an NSEvent monitor instead of
+// arriving through nativeEvent(). The callback runs on the main thread, only while the
+// cursor is captured (MouseLookClipCursor on). Pass nullptr to remove the monitor.
+// No-op on other platforms.
+typedef void (*MouseLookRawCallback)(void *ctx, int dx, int dy, uint16_t button_flags);
+void MouseLookSetRawCallback(MouseLookRawCallback cb, void *ctx);
 
 #endif
