@@ -7753,13 +7753,15 @@ void QmlMainWindow::updateMouseLookCapture()
         setCursor(Qt::ArrowCursor);
 }
 
-void QmlMainWindow::platformRawMouse(void *ctx, int dx, int dy, uint16_t button_flags)
+bool QmlMainWindow::platformRawMouse(void *ctx, int dx, int dy, uint16_t button_flags)
 {
     // Same gate as nativeEvent() on Windows
     auto *self = static_cast<QmlMainWindow *>(ctx);
-    if (self && self->mouse_look_captured && self->session && !self->grab_input
-            && self->session->MouseLookActive())
-        self->session->HandleRawMouse(dx, dy, button_flags);
+    if (!self || !self->mouse_look_captured || !self->session || self->grab_input
+            || !self->session->MouseLookActive())
+        return false;
+    self->session->HandleRawMouse(dx, dy, button_flags);
+    return true;
 }
 
 bool QmlMainWindow::event(QEvent *event)

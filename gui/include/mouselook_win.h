@@ -37,9 +37,9 @@ void MouseLookBeep(bool on);
 
 // macOS only: relative mouse packets are pushed from an NSEvent monitor instead of
 // arriving through nativeEvent(). The callback runs on the main thread, only while the
-// cursor is captured (MouseLookClipCursor on). Pass nullptr to remove the monitor.
-// No-op on other platforms.
-typedef void (*MouseLookRawCallback)(void *ctx, int dx, int dy, uint16_t button_flags);
+// cursor is captured (MouseLookClipCursor on), and returns whether it used the packet.
+// Pass nullptr to remove the monitor. No-op on other platforms.
+typedef bool (*MouseLookRawCallback)(void *ctx, int dx, int dy, uint16_t button_flags);
 void MouseLookSetRawCallback(MouseLookRawCallback cb, void *ctx);
 
 #endif

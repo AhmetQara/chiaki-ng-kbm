@@ -7,8 +7,8 @@
 //   * CGAssociateMouseAndMouseCursorPosition(false) freezes the (hidden) cursor in the
 //     middle of the window while the mouse keeps reporting movement.
 //
-// While captured, the monitored events are swallowed so Qt never sees them (otherwise fast
-// left clicks would also reach Qt as double clicks and toggle fullscreen).
+// While captured, the events the callback consumes are swallowed so Qt never sees them
+// (otherwise fast left clicks would also reach Qt as double clicks and toggle fullscreen).
 //
 // Set CHIAKI_MOUSELOOK_DEBUG=1 in the environment to print one line per second with the
 // number of packets and the summed movement to stderr.
@@ -31,6 +31,7 @@ void *g_ctx = nullptr;
 id g_monitor = nil;
 void *g_view = nullptr; // NSView * of the stream window, not retained
 bool g_captured = false;
+uint32_t g_swallowed_down = 0; // buttons whose press was kept from Qt: keep their release too
 double g_rem_x = 0.0;
 double g_rem_y = 0.0;
 
@@ -79,6 +80,18 @@ uint16_t ButtonFlags(NSEvent *event)
 		default:
 			return 0;
 	}
+}
+
+bool IsButtonDown(NSEventType type)
+{
+	return type == NSEventTypeLeftMouseDown || type == NSEventTypeRightMouseDown
+		|| type == NSEventTypeOtherMouseDown;
+}
+
+bool IsButtonUp(NSEventType type)
+{
+	return type == NSEventTypeLeftMouseUp || type == NSEventTypeRightMouseUp
+		|| type == NSEventTypeOtherMouseUp;
 }
 
 // Content area of the view in Cocoa screen coordinates (origin bottom-left of the primary display)
@@ -133,12 +146,20 @@ void DebugPacket(int dx, int dy)
 
 NSEvent *HandleEvent(NSEvent *event)
 {
-	if(!g_captured || !g_cb)
-		return event;
+	NSEventType type = event.type;
+	bool down = IsButtonDown(type);
+	bool up = IsButtonUp(type);
+	uint32_t bit = (down || up) ? 1u << (event.buttonNumber & 31) : 0;
+	// Qt must see press and release in pairs: a release is only kept from it when its press
+	// was. A button held before capture began still gets its release delivered to Qt.
+	bool swallow = !up || (g_swallowed_down & bit);
+	g_swallowed_down &= ~bit;
+
 	NSView *view = View();
-	// Events for other windows of the app (dialogs, settings) pass through untouched
-	if(view && event.window && event.window != view.window)
-		return event;
+	// Events for other windows of the app (dialogs, settings) are not ours
+	bool ours = g_captured && g_cb && !(view && event.window && event.window != view.window);
+	if(!ours)
+		return (up && swallow) ? nil : event;
 
 	int dx = 0;
 	int dy = 0;
@@ -153,12 +174,14 @@ NSEvent *HandleEvent(NSEvent *event)
 		g_rem_y = fy - dy;
 	}
 	uint16_t flags = ButtonFlags(event);
+	// Not consumed: mouse look ended but the capture timer hasn't released the cursor yet
+	if(!g_cb(g_ctx, dx, dy, flags))
+		return (up && swallow) ? nil : event;
 	if(dx || dy || flags)
-	{
-		g_cb(g_ctx, dx, dy, flags);
 		DebugPacket(dx, dy);
-	}
-	return nil;
+	if(down)
+		g_swallowed_down |= bit;
+	return swallow ? nil : event;
 }
 
 void RemoveMonitor()
@@ -170,6 +193,7 @@ void RemoveMonitor()
 	[g_monitor release];
 #endif
 	g_monitor = nil;
+	g_swallowed_down = 0;
 }
 
 } // namespace
