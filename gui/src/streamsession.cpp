@@ -576,6 +576,9 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 		mouse_look_invert_y = ml.value("settings/mouselook_invert_y", false).toBool();
 		drive_toggle_key = KeyFromName(ml.value("keymap/drive_mode_toggle", QStringLiteral("V")).toString());
 		focus_key = KeyFromName(ml.value("keymap/focus_mode", QStringLiteral("CapsLock")).toString());
+		mouse_look_toggle_key = KeyFromName(ml.value("keymap/mouselook_toggle", QStringLiteral("F8")).toString());
+		if(!mouse_look_toggle_key || mouse_look_toggle_key == Qt::Key_unknown)
+			mouse_look_toggle_key = Qt::Key_F8;
 		// Off by default: △ is used for much more than getting in and out of vehicles
 		drive_auto = ml.value("settings/vehicle_auto", false).toBool();
 		drive_beep = ml.value("settings/vehicle_beep", false).toBool();
@@ -1255,8 +1258,9 @@ void StreamSession::HandleMouseMoveEvent(QMouseEvent *event, qreal width, qreal 
 
 void StreamSession::HandleKeyboardEvent(QKeyEvent *event)
 {
-	// F8 turns mouse look on and off (off = the mouse is a normal cursor / touchpad again)
-	if(event->key() == Qt::Key_F8)
+	// The toggle key (F8 unless set in keymap/mouselook_toggle) turns mouse look on and off
+	// (off = the mouse is a normal cursor / touchpad again)
+	if(event->key() == mouse_look_toggle_key)
 	{
 		if(event->type() == QEvent::Type::KeyPress && !event->isAutoRepeat())
 			SetMouseLookActive(!mouse_look_active);

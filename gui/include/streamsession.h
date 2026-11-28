@@ -265,6 +265,7 @@ class StreamSession : public QObject
 		uint32_t drive_left_bit, drive_right_bit;
 		int drive_left_analog, drive_right_analog;
 		int focus_key;            // one key that presses L3 + R3 together
+		int mouse_look_toggle_key; // key that turns mouse look on and off
 		void SetDriveMode(bool on);
 		void SetMouseButton(uint32_t bit, int analog, bool down);
 
