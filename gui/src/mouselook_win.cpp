@@ -77,11 +77,15 @@ void MouseLookBeep(bool on)
 	MessageBeep(on ? MB_ICONASTERISK : MB_OK);
 }
 
-#else
+void MouseLookSetRawCallback(MouseLookRawCallback, void *) {}
+
+#elif !defined(__APPLE__)
+// macOS implementations live in mouselook_mac.mm
 
 bool MouseLookRegisterRawInput(void *) { return false; }
 bool MouseLookParseRawInput(void *, int *, int *, uint16_t *) { return false; }
 void MouseLookClipCursor(void *, bool) {}
 void MouseLookBeep(bool) {}
+void MouseLookSetRawCallback(MouseLookRawCallback, void *) {}
 
 #endif

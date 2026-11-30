@@ -576,6 +576,9 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 		mouse_look_invert_y = ml.value("settings/mouselook_invert_y", false).toBool();
 		drive_toggle_key = KeyFromName(ml.value("keymap/drive_mode_toggle", QStringLiteral("V")).toString());
 		focus_key = KeyFromName(ml.value("keymap/focus_mode", QStringLiteral("CapsLock")).toString());
+		mouse_look_toggle_key = KeyFromName(ml.value("keymap/mouselook_toggle", QStringLiteral("F8")).toString());
+		if(!mouse_look_toggle_key || mouse_look_toggle_key == Qt::Key_unknown)
+			mouse_look_toggle_key = Qt::Key_F8;
 		// Off by default: △ is used for much more than getting in and out of vehicles
 		drive_auto = ml.value("settings/vehicle_auto", false).toBool();
 		drive_beep = ml.value("settings/vehicle_beep", false).toBool();
@@ -1015,6 +1018,9 @@ void StreamSession::ResetMouseLook()
 {
 	mouse_look_acc_x = mouse_look_acc_y = 0;
 	mouse_look_smooth_x = mouse_look_smooth_y = 0.0;
+#ifdef Q_OS_MACOS
+	mouse_look_window.Reset();
+#endif
 	bool was_busy = mouse_state.buttons || mouse_state.l2_state || mouse_state.r2_state
 		|| mouse_state.right_x || mouse_state.right_y;
 	chiaki_controller_state_set_idle(&mouse_state);
@@ -1165,6 +1171,9 @@ void StreamSession::MouseLookTick()
 	// Mouse speed in counts per millisecond, lightly smoothed so single packets don't jitter
 	double vx = mouse_look_acc_x / dt;
 	double vy = mouse_look_acc_y / dt;
+#ifdef Q_OS_MACOS
+	mouse_look_window.Add(mouse_look_acc_x, mouse_look_acc_y, dt, &vx, &vy);
+#endif
 	mouse_look_acc_x = mouse_look_acc_y = 0;
 	mouse_look_smooth_x = mouse_look_smooth_x * mouse_look_smoothing + vx * (1.0 - mouse_look_smoothing);
 	mouse_look_smooth_y = mouse_look_smooth_y * mouse_look_smoothing + vy * (1.0 - mouse_look_smoothing);
@@ -1255,8 +1264,9 @@ void StreamSession::HandleMouseMoveEvent(QMouseEvent *event, qreal width, qreal 
 
 void StreamSession::HandleKeyboardEvent(QKeyEvent *event)
 {
-	// F8 turns mouse look on and off (off = the mouse is a normal cursor / touchpad again)
-	if(event->key() == Qt::Key_F8)
+	// The toggle key (F8 unless set in keymap/mouselook_toggle) turns mouse look on and off
+	// (off = the mouse is a normal cursor / touchpad again)
+	if(event->key() == mouse_look_toggle_key)
 	{
 		if(event->type() == QEvent::Type::KeyPress && !event->isAutoRepeat())
 			SetMouseLookActive(!mouse_look_active);

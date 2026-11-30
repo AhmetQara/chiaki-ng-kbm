@@ -32,6 +32,8 @@
 #include "controllermanager.h"
 #include "settings.h"
 
+#include "mouselook_window.h"
+
 #include <QObject>
 #include <QImage>
 #include <QMouseEvent>
@@ -250,6 +252,9 @@ class StreamSession : public QObject
 		bool mouse_look_invert_y;
 		int mouse_look_acc_x, mouse_look_acc_y;
 		double mouse_look_smooth_x, mouse_look_smooth_y;
+#ifdef Q_OS_MACOS
+		MouseLookWindow mouse_look_window;
+#endif
 		QElapsedTimer mouse_look_clock;
 		QTimer *mouse_look_timer;
 		void MouseLookTick();
@@ -265,6 +270,7 @@ class StreamSession : public QObject
 		uint32_t drive_left_bit, drive_right_bit;
 		int drive_left_analog, drive_right_analog;
 		int focus_key;            // one key that presses L3 + R3 together
+		int mouse_look_toggle_key; // key that turns mouse look on and off
 		void SetDriveMode(bool on);
 		void SetMouseButton(uint32_t bit, int analog, bool down);
 

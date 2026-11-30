@@ -2557,6 +2557,11 @@ QmlMainWindow::QmlMainWindow(const StreamSessionConnectInfo &connect_info)
 QmlMainWindow::~QmlMainWindow()
 {
     Q_ASSERT(!placebo_swapchain);
+#ifdef Q_OS_MACOS
+    // Never leave the cursor detached from the mouse after the window is gone
+    MouseLookSetRawCallback(nullptr, nullptr);
+    MouseLookClipCursor(nullptr, false);
+#endif
 
     // A normal exit isn't a crash, whether or not Vulkan showed a frame or the queued clear ran
     if (settings && render_backend == RenderBackend::Vulkan) {
@@ -7721,8 +7726,14 @@ void QmlMainWindow::updateMouseLookCapture()
 {
     if (!handle())
         return;
-    if (!mouse_look_raw_registered)
+    if (!mouse_look_raw_registered) {
         mouse_look_raw_registered = MouseLookRegisterRawInput(reinterpret_cast<void *>(winId()));
+#ifdef Q_OS_MACOS
+        // No WM_INPUT on macOS: the NSEvent monitor pushes packets to platformRawMouse()
+        if (mouse_look_raw_registered)
+            MouseLookSetRawCallback(&QmlMainWindow::platformRawMouse, this);
+#endif
+    }
     bool want = session && !grab_input && isActive() && session->MouseLookActive();
     if (want) {
         // Re-clip every tick: the window may have moved or gone fullscreen
@@ -7740,6 +7751,17 @@ void QmlMainWindow::updateMouseLookCapture()
         session->ResetMouseLook();
     if (grab_input || !has_video || !settings->GetHideCursor())
         setCursor(Qt::ArrowCursor);
+}
+
+bool QmlMainWindow::platformRawMouse(void *ctx, int dx, int dy, uint16_t button_flags)
+{
+    // Same gate as nativeEvent() on Windows
+    auto *self = static_cast<QmlMainWindow *>(ctx);
+    if (!self || !self->mouse_look_captured || !self->session || self->grab_input
+            || !self->session->MouseLookActive())
+        return false;
+    self->session->HandleRawMouse(dx, dy, button_flags);
+    return true;
 }
 
 bool QmlMainWindow::event(QEvent *event)
