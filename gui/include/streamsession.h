@@ -257,12 +257,12 @@ class StreamSession : public QObject
 		// Vehicle mode: while on, the keys for left stick up/down also press R2/L2 (gas/brake)
 		bool drive_mode;
 
-        int drive_throttle_percent = 50;
+        int drive_throttle_percent = 35;
         int drive_brake_percent = 100;
 
-        bool drive_ramp_enabled = false;
+        bool drive_ramp_enabled = true;
         bool drive_ramp_smooth = true;
-        int drive_ramp_ms = 4000;
+        int drive_ramp_ms = 4500;
 
         QElapsedTimer drive_accel_clock;
         QTimer *drive_ramp_timer = nullptr;
@@ -286,7 +286,7 @@ class StreamSession : public QObject
 		uint32_t drive_left_bit, drive_right_bit;
 		int drive_left_analog, drive_right_analog;
 		int focus_key;            // one key that presses L3 + R3 together
-		void SetDriveMode(bool on);
+		void SetDriveMode(bool on, bool manual = false);
 		void SetMouseButton(uint32_t bit, int analog, bool down);
 
 		// Vehicle detection: the PS5 sends adaptive-trigger effects for the DualSense, and games
@@ -448,6 +448,8 @@ class StreamSession : public QObject
 		void BlockInput(bool block) { input_block = block ? 1 : 2; SendFeedbackState(); }
 
 	signals:
+        void DriveModeChanged(bool enabled, bool manual,
+                              const QString &toggleKey);
 		void FfmpegFrameAvailable();
 		void RumbleHapticPushed(uint16_t strength);
 #if CHIAKI_GUI_ENABLE_STEAMDECK_NATIVE

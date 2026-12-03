@@ -493,8 +493,8 @@ namespace ChiakiMouseLauncher
 			vInfo.Margin = new Padding(0, 0, 0, 6);
 			opts.Controls.Add(vInfo);
 
-            vehicleThrottle = Slider(0, 100, 50);
-            vehicleThrottleValue = Text_("50%", 10f, true, Theme.Text);
+            vehicleThrottle = Slider(0, 100, 35);
+            vehicleThrottleValue = Text_("35%", 10f, true, Theme.Text);
             vehicleThrottle.ValueChanged += delegate {
                 vehicleThrottleValue.Text = vehicleThrottle.Value + "%";
             };
@@ -504,11 +504,11 @@ namespace ChiakiMouseLauncher
             vehicleRampEnabled = Check("Automatic throttle increase");
             opts.Controls.Add(vehicleRampEnabled);
 
-            vehicleRampDuration = Slider(5, 100, 40);
+            vehicleRampDuration = Slider(5, 100, 45);
             vehicleRampDuration.SmallChange = 1;
             vehicleRampDuration.LargeChange = 5;
 
-            vehicleRampDurationValue = Text_("4.0 s", 10f, true, Theme.Text);
+            vehicleRampDurationValue = Text_("4.5 s", 10f, true, Theme.Text);
 
             vehicleRampDuration.ValueChanged += delegate {
                 vehicleRampDurationValue.Text =
@@ -530,8 +530,9 @@ namespace ChiakiMouseLauncher
                 vehicleRampSmooth.Enabled = vehicleRampEnabled.Checked;
             };
 
-            vehicleRampDuration.Enabled = false;
-            vehicleRampSmooth.Enabled = false;
+            vehicleRampEnabled.Checked = true;
+            vehicleRampDuration.Enabled = true;
+            vehicleRampSmooth.Enabled = true;
 
             Label rampInfo = Text_(
                 "Hold W to increase throttle. Shift gives instant 100%.",
@@ -818,21 +819,21 @@ namespace ChiakiMouseLauncher
 				vehExitE.Checked = ToBool(Get(s, "vehicle_exit_on_interact"), true);
 				vehDetect.Checked = ToBool(Get(s, "vehicle_detect"), true);
                 vehicleThrottle.Value = Clamp(
-                    ToInt(Get(s, "vehicle_throttle_percent"), 50),
+                    ToInt(Get(s, "vehicle_throttle_percent"), 35),
                     vehicleThrottle);
                 vehicleBrake.Value = Clamp(
                     ToInt(Get(s, "vehicle_brake_percent"), 100),
                     vehicleBrake);
 
                 vehicleRampDuration.Value = Clamp(
-                    ToInt(Get(s, "vehicle_ramp_ms"), 4000) / 100,
+                    ToInt(Get(s, "vehicle_ramp_ms"), 4500) / 100,
                     vehicleRampDuration);
 
                 vehicleRampSmooth.Checked =
                     ToBool(Get(s, "vehicle_ramp_smooth"), true);
 
                 vehicleRampEnabled.Checked =
-                    ToBool(Get(s, "vehicle_ramp_enabled"), false);
+                    ToBool(Get(s, "vehicle_ramp_enabled"), true);
 				vehExitAim.Checked = false;
 				vehBeep.Checked = false;
 				SelectButton(vehLeft, Convert.ToString(Get(s, "vehicle_mouse_left")), "r1");
@@ -867,12 +868,12 @@ namespace ChiakiMouseLauncher
 			foreach (Binding b in bindings) b.Key = b.DefaultKey;
 			sensitivity.Value = 20; deadzone.Value = 20; invertY.Checked = false; mouseOnAtStart.Checked = true;
 			SetFps(60); bitrate.Value = 10;
-            vehicleThrottle.Value = 50;
+            vehicleThrottle.Value = 35;
             vehicleBrake.Value = 100;
 
-            vehicleRampEnabled.Checked = false;
+            vehicleRampEnabled.Checked = true;
             vehicleRampSmooth.Checked = true;
-            vehicleRampDuration.Value = 40;
+            vehicleRampDuration.Value = 45;
 			vehAuto.Checked = false; vehBeep.Checked = false;
 			vehExitE.Checked = true; vehExitAim.Checked = false; vehDetect.Checked = true;
 			SelectButton(vehLeft, "r1", "r1");

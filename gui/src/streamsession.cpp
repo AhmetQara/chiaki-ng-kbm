@@ -579,19 +579,19 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 		focus_key = KeyFromName(ml.value("keymap/focus_mode", QStringLiteral("CapsLock")).toString());
 		// Off by default: △ is used for much more than getting in and out of vehicles
 		drive_throttle_percent = std::clamp(
-            ml.value("settings/vehicle_throttle_percent", 50).toInt(),
+            ml.value("settings/vehicle_throttle_percent", 35).toInt(),
             0, 100);
         drive_brake_percent = std::clamp(
             ml.value("settings/vehicle_brake_percent", 100).toInt(),
             1, 100);
         drive_ramp_enabled =
-            ml.value("settings/vehicle_ramp_enabled", false).toBool();
+            ml.value("settings/vehicle_ramp_enabled", true).toBool();
 
         drive_ramp_smooth =
             ml.value("settings/vehicle_ramp_smooth", true).toBool();
 
         drive_ramp_ms = std::clamp(
-            ml.value("settings/vehicle_ramp_ms", 4000).toInt(),
+            ml.value("settings/vehicle_ramp_ms", 4500).toInt(),
             500, 10000);
 
         drive_auto = ml.value("settings/vehicle_auto", false).toBool();
@@ -1207,7 +1207,7 @@ void StreamSession::ApplyDriveInputs(ChiakiControllerState &state)
         state.buttons |= CHIAKI_CONTROLLER_BUTTON_L3;
 }
 
-void StreamSession::SetDriveMode(bool on)
+void StreamSession::SetDriveMode(bool on, bool manual)
 {
 	if(on == drive_mode)
 		return;
@@ -1224,6 +1224,12 @@ void StreamSession::SetDriveMode(bool on)
 	if(drive_beep)
 		MouseLookBeep(on);
 	CHIAKI_LOGI(GetChiakiLog(), "Vehicle mode %s", on ? "on" : "off");
+
+    emit DriveModeChanged(
+        on, manual,
+        drive_toggle_key
+            ? QKeySequence(drive_toggle_key).toString(QKeySequence::NativeText)
+            : QString());
 	SendFeedbackState();
 }
 
@@ -1414,7 +1420,7 @@ void StreamSession::HandleKeyboardEvent(QKeyEvent *event)
 			// still on must not be undone a moment later
 			veh_exit_pending = false;
 			veh_suppress = drive_mode && veh_signal;
-			SetDriveMode(!drive_mode);
+			SetDriveMode(!drive_mode, true);
 		}
 		return;
 	}

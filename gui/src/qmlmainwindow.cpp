@@ -33,6 +33,9 @@ extern "C" {
 #include <QGuiApplication>
 #include <QFile>
 #include <QWidget>
+#include <QPainter>
+#include <QPen>
+#include <QFontMetrics>
 #include <QLabel>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -104,6 +107,232 @@ private:
     qint64 threshold_us;
     qint64 begin_us = 0;
     qint64 locked_us = 0;
+};
+
+
+class DriveModeOverlayWidget : public QWidget
+{
+public:
+    DriveModeOverlayWidget(QmlMainWindow *owner, QmlBackend *backend)
+        : QWidget(nullptr), owner(owner)
+    {
+        setObjectName(QStringLiteral("driveModeOverlay"));
+
+        setWindowFlags(
+            Qt::ToolTip |
+            Qt::FramelessWindowHint |
+            Qt::WindowStaysOnTopHint |
+            Qt::WindowDoesNotAcceptFocus |
+            Qt::WindowTransparentForInput);
+
+        setAttribute(Qt::WA_TranslucentBackground);
+        setAttribute(Qt::WA_ShowWithoutActivating);
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setFocusPolicy(Qt::NoFocus);
+
+        setFixedSize(390, 78);
+
+        hideTimer.setSingleShot(true);
+        connect(&hideTimer, &QTimer::timeout,
+                this, &QWidget::hide);
+
+        auto reposition = [this] {
+            if(isVisible())
+                syncPosition();
+        };
+
+        connect(owner, &QWindow::xChanged, this, reposition);
+        connect(owner, &QWindow::yChanged, this, reposition);
+        connect(owner, &QWindow::widthChanged, this, reposition);
+        connect(owner, &QWindow::heightChanged, this, reposition);
+
+        connect(owner, &QWindow::activeChanged, this, [this] {
+            if(!this->owner || !this->owner->isActive())
+                dismiss();
+        });
+
+        connect(owner, &QWindow::visibilityChanged, this, [this] {
+            if(!canShow())
+                dismiss();
+            else if(isVisible())
+                syncPosition();
+        });
+
+        connect(backend, &QmlBackend::sessionChanged,
+                this, [this](StreamSession *s) {
+            setSession(s);
+        });
+
+        setSession(backend->qmlSession());
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setRenderHint(QPainter::TextAntialiasing);
+
+        // Dark, translucent GTA-inspired notification panel.
+        p.setBrush(QColor(21, 25, 32, 218));
+        p.setPen(QPen(QColor(255, 255, 255, 45), 1));
+        p.drawRoundedRect(
+            QRectF(1, 1, width() - 2, height() - 2),
+            15, 15);
+
+        // White outline icon.
+        p.save();
+        p.translate(24, 21);
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(
+            QColor(245, 245, 245),
+            2.0, Qt::SolidLine,
+            Qt::RoundCap, Qt::RoundJoin));
+
+        if(vehicle)
+        {
+            // Front view of a car.
+            p.drawRoundedRect(QRectF(1, 13, 36, 16), 4, 4);
+            p.drawLine(5, 13, 10, 4);
+            p.drawLine(10, 4, 28, 4);
+            p.drawLine(28, 4, 33, 13);
+            p.drawLine(4, 29, 4, 34);
+            p.drawLine(34, 29, 34, 34);
+            p.drawLine(7, 19, 13, 19);
+            p.drawLine(25, 19, 31, 19);
+            p.drawLine(14, 25, 24, 25);
+        }
+        else
+        {
+            // Walking person.
+            p.drawEllipse(QPointF(19, 5), 4, 4);
+            p.drawLine(19, 11, 17, 23);
+            p.drawLine(17, 23, 8, 34);
+            p.drawLine(17, 23, 27, 34);
+            p.drawLine(19, 13, 9, 20);
+            p.drawLine(19, 13, 29, 19);
+        }
+
+        p.restore();
+
+        // Separator.
+        p.setPen(QPen(QColor(255, 255, 255, 60), 1));
+        p.drawLine(81, 16, 81, height() - 16);
+
+        QFont titleFont = font();
+        titleFont.setPixelSize(18);
+        titleFont.setWeight(QFont::DemiBold);
+        p.setFont(titleFont);
+        p.setPen(QColor(255, 255, 255));
+
+        p.drawText(
+            QRect(99, 12, width() - 110, 26),
+            Qt::AlignLeft | Qt::AlignVCenter,
+            vehicle
+                ? QStringLiteral("Fahrmodus aktiviert")
+                : QStringLiteral("Zu-Fuß-Modus aktiviert"));
+
+        QFont smallFont = font();
+        smallFont.setPixelSize(13);
+        p.setFont(smallFont);
+        p.setPen(QColor(205, 208, 215));
+
+        if(!toggleKey.isEmpty())
+        {
+            QFontMetrics fm(smallFont);
+            const QString prefix = QStringLiteral("Drücke");
+            p.drawText(QRect(99, 40, 100, 25),
+                       Qt::AlignLeft | Qt::AlignVCenter, prefix);
+
+            const int keyX = 99 + fm.horizontalAdvance(prefix) + 7;
+            const int keyW = qMax(23, fm.horizontalAdvance(toggleKey) + 12);
+
+            p.setBrush(QColor(255, 255, 255, 22));
+            p.setPen(QPen(QColor(255, 255, 255, 125), 1));
+            p.drawRoundedRect(QRectF(keyX, 42, keyW, 21), 4, 4);
+
+            p.setPen(QColor(250, 250, 250));
+            p.drawText(QRect(keyX, 42, keyW, 21),
+                       Qt::AlignCenter, toggleKey);
+
+            p.setPen(QColor(205, 208, 215));
+            p.drawText(
+                QRect(keyX + keyW + 7, 40, 135, 25),
+                Qt::AlignLeft | Qt::AlignVCenter,
+                QStringLiteral("zum Wechseln"));
+        }
+    }
+
+private:
+    QPointer<QmlMainWindow> owner;
+    QMetaObject::Connection modeConnection;
+    QTimer hideTimer;
+
+    bool vehicle = false;
+    QString toggleKey;
+
+    bool canShow() const
+    {
+        return owner &&
+               owner->isVisible() &&
+               owner->isActive() &&
+               owner->visibility() != QWindow::Minimized &&
+               owner->hasVideo();
+    }
+
+    void dismiss()
+    {
+        hideTimer.stop();
+        hide();
+    }
+
+    void syncPosition()
+    {
+        if(!owner)
+            return;
+
+        const QRect g = owner->geometry();
+
+        const int margin = qBound(
+            25, qRound(g.height() * 0.07), 90);
+
+        move(g.x() + (g.width() - width()) / 2,
+             g.y() + margin);
+    }
+
+    void setSession(StreamSession *session)
+    {
+        dismiss();
+        QObject::disconnect(modeConnection);
+
+        if(!session)
+            return;
+
+        modeConnection = connect(
+            session, &StreamSession::DriveModeChanged,
+            this, [this](bool enabled, bool manual,
+                         const QString &key) {
+
+                if(!canShow())
+                    return;
+
+                vehicle = enabled;
+                toggleKey = key;
+
+                syncPosition();
+
+                // Create the native window without activating it.
+                winId();
+
+                if(windowHandle())
+                    windowHandle()->setTransientParent(owner.data());
+
+                update();
+                show();
+
+                hideTimer.start(manual ? 2500 : 900);
+            });
+    }
 };
 
 class StatsOverlayWidget : public QWidget
@@ -2562,6 +2791,12 @@ QmlMainWindow::~QmlMainWindow()
     if (settings && render_backend == RenderBackend::Vulkan) {
         settings->SetVulkanStartupPending(false);
         settings->Sync();
+    }
+
+    if (drive_mode_overlay) {
+        drive_mode_overlay->hide();
+        delete drive_mode_overlay;
+        drive_mode_overlay = nullptr;
     }
 
     if (stats_overlay_widget) {
@@ -5159,6 +5394,7 @@ renderer_backend_ready:
 
     backend = new QmlBackend(settings, this);
     stats_overlay_widget = new StatsOverlayWidget(this, backend);
+    drive_mode_overlay = new DriveModeOverlayWidget(this, backend);
     connect(backend, &QmlBackend::sessionChanged, this, [this, exit_app_on_stream_exit](StreamSession *s) {
         const bool preserve_startup_warmup = s && startup_warmup_preserve_next_session_change;
         startup_warmup_preserve_next_session_change = false;
