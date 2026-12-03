@@ -50,7 +50,7 @@ The PS5 sees an ordinary DualSense. chiaki-ng KBM turns your key presses into it
 
 - **Click any action** in the list (for example *Run*), then press the key you want. Shift, Ctrl, Alt, Tab and Esc all work.
 - **Right-click** an action to remove its key.
-- **Same key twice?** If you pick a key that another action already uses, the two swap, so nothing is ever bound twice.
+- **Same key twice?** If you pick a key that another action already uses, ordinary actions swap. Conflicting special shortcuts are rejected. Vehicle-only shortcuts may share the on-foot Run key (Shift by default).
 - **The diagram follows you:** hover an action and its button lights up on the controller.
 - **Languages:** English, Türkçe, Español, Português, Français, Deutsch, Русский, 中文 (top right).
 
@@ -86,11 +86,79 @@ The defaults follow the default control scheme of GTA VI, with the usual PC keys
 | Steer | **A** / **D** | Left stick |
 | Shoot | **Left click** | R1 |
 | Handbrake | **Space** | ✕ |
-| Horn / nitrous | **Shift** | L3 |
+| Full throttle boost | **Shift** | R2 at 100% |
+| Horn / nitrous | **H** | L3 |
+| Throttle hold | **T** | Hold current R2 pressure |
+| Toggle live input HUD | **F5** | Local overlay |
 | Headlights | **C** | ○ |
 | Exit vehicle (also turns vehicle mode off) | **E** | △ |
 
 **Vehicle detection:** in GTA VI, vehicle mode switches itself on when you get in and off when you get out. It reads the adaptive-trigger effects the PS5 sends to the DualSense, which change while you sit in a vehicle. For this, *Trigger Effect Intensity* on the PS5 (Settings → Accessories → Controllers) must not be *Off*. In other games, or if it misses one, press **V**. The vehicle signatures started from the GTA VI profile of [Stickmouse Mapper](https://github.com/tprjd/stickmouse-mapper).
+
+## Driving and mouse profiles
+
+The launcher adds the following settings without replacing saved preferences on an update.
+**Defaults** loads the values below; **Save** or **START** applies them for the next client launch.
+
+| Setting | Default | Range |
+|---|---:|---|
+| Mouse on foot | 15.0 | 0.05–40.0 |
+| Mouse in vehicle | 16.0 | 0.05–40.0 |
+| Mouse aiming | 20.0 | 0.05–40.0 |
+| Deadzone offset | 0.05 | 0.00–0.90 |
+| Gas pedal (normal) | 35% | 0–100% |
+| Automatic throttle increase | On | On / off |
+| Time to full throttle | 4500 ms | 500–10000 ms |
+| Smooth throttle increase | On | On / off |
+| Brake / reverse | 100% | 1–100% |
+| Throttle hold | On | On / off |
+| Live input HUD | Hidden at session start | Toggle shortcut |
+
+**Progressive throttle:** holding the forward key (W by default) starts at the configured
+pressure and reaches 100% after the selected time. Smooth mode increases it linearly;
+with smooth mode off, it changes to 100% at the deadline. Disable automatic increase
+to keep the configured pressure. The boost key (Shift by default) immediately supplies
+full throttle while accelerating or while throttle hold is active. Releasing boost returns
+to the time-dependent or held pressure. On foot, Shift still performs the Run action.
+The horn shortcut (H by default) sends L3 only in vehicle mode.
+
+**Throttle hold:** press its shortcut (T by default) while accelerating to latch the current
+pressure, then release W. Press it again, brake, use the handbrake, interact/exit a vehicle,
+open a menu using Options/PS/touchpad, or switch vehicle mode to cancel it. Deliberate
+physical controller input also cancels it. Focus loss, minimization, mouse-mode changes,
+local input blocking and session teardown reset it. Cancelling never automatically
+re-enables hold; a fresh key press while accelerating is required.
+
+This is **throttle hold, not speed-regulated cruise control**: it holds trigger pressure.
+There is no verified vehicle-speed telemetry. It cannot observe an in-game vehicle or
+menu transition that produces no relevant input or vehicle-mode change. Brake and
+handbrake cancellation refer to L2 and the game's default Cross binding; review these
+assumptions for games with different controller layouts. Stick drift below approximately
+12.5% is ignored when deciding whether a physical controller has taken over.
+
+**Contextual mouse profiles:** vehicle mode uses the vehicle profile. On foot, L2 from
+keyboard, mouse or controller selects the aiming profile; otherwise the on-foot profile
+is used. Braking with L2 in a vehicle does not select the aiming profile. Sensitivities
+are stick-response multipliers, not degrees or a guaranteed rotation speed. Sliders use
+0.05 steps; externally edited values between steps are rounded when explicitly saved.
+
+**Vehicle mode notifications** appear near the top center for 2500 ms after a manual
+switch and 900 ms after an automatic switch. Throttle-hold changes use the same style.
+**Live input HUD** (F5 by default) shows the final merged R2/L2 pressures, steering,
+throttle-hold state and active mouse profile. It repaints at most about 30 times per second.
+Both overlays are transparent to input, never request focus and hide when the stream
+window loses focus or the session ends. Values describe controller input sent to Remote
+Play, not vehicle speed or confirmation that the game applied the input.
+
+The vehicle toggle, boost, horn, throttle hold and HUD shortcuts are editable in the
+launcher's existing action list. Hints and overlays show the configured keys. Clear a
+shortcut with a right-click to disable it. F8 (mouse mode) and F11 (fullscreen) remain
+reserved; existing Ctrl shortcuts in the client still apply. Ambiguous special bindings
+are rejected in the launcher; the client disables conflicting registry shortcuts and logs
+a warning. The supported contextual overlap is an on-foot Run key and one vehicle-only
+shortcut. English and German cover all new messages; other launcher languages use
+English fallbacks for these messages. Overlays read the launcher's language on client
+startup. After changing language or settings, restart the client.
 
 ## Tips
 
@@ -113,7 +181,26 @@ From an MSYS2 MINGW64 shell with the packages listed in the [workflow](.github/w
 scripts/build-windows-kbm.sh
 ```
 
-The output goes to `dist/chiaki-ng-kbm`.
+The output goes to `dist/chiaki-ng-kbm`. Existing output directories are never overwritten;
+pass a new directory to create a separate preview:
+
+```bash
+scripts/build-windows-kbm.sh "$(pwd)/dist/chiaki-ng-kbm-v5-pr-preview"
+```
+
+Driving policy and key-name checks run alongside the existing native tests:
+
+```bash
+cmake --build build --target chiaki-unit chiaki-kbm-unit chiaki-kbm-keybindings
+ctest --test-dir build --output-on-failure
+python3 scripts/generate-kbm-translations.py --check
+```
+
+On Windows, run `scripts/test-kbm-launcher.ps1` in PowerShell to check the actual launcher
+against a temporary registry root. The test never writes to the real Chiaki settings.
+The checked-in overlay header is generated from `kbm-launcher/Strings.cs`; after editing
+its `overlay_*` entries, run `python3 scripts/generate-kbm-translations.py`.
+No extra runtime translation files are required.
 
 ## Support the project
 

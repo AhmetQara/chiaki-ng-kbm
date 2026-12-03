@@ -183,7 +183,17 @@ namespace ChiakiMouseLauncher
 		ActionRow capturing;
 		ControllerView pad;
 		TrackBar sensitivity, deadzone, bitrate;
+		TrackBar vehicleSensitivity, aimSensitivity;
+		Label vehicleSensValue, aimSensValue;
+		CheckBox vehicleHoldEnabled;
+		TrackBar vehicleThrottle, vehicleBrake;
+		Label vehicleThrottleValue, vehicleBrakeValue;
+
+		CheckBox vehicleRampEnabled, vehicleRampSmooth;
+		TrackBar vehicleRampDuration;
+		Label vehicleRampDurationValue;
 		Label sensValue, deadValue, bitValue, status;
+		Label holdInfo, rampInfo, driveControls, vInfo;
 		CheckBox invertY, mouseOnAtStart;
 		Button fps30, fps60;
 		int fpsValue = 60;
@@ -233,6 +243,10 @@ namespace ChiakiMouseLauncher
 
 			Sec("sec_vehicle");
 			Add("drive_mode_toggle", "a_drive", "h_drive", null, null, "V");
+			Add("drive_boost", "a_boost", "h_vehicle_only", null, null, "Shift");
+			Add("drive_horn", "a_horn", "h_vehicle_only", "L3", "L3", "H");
+			Add("drive_hold", "a_hold", "h_vehicle_only", null, null, "T");
+			Add("input_hud", "a_hud", null, null, null, "F5");
 
 			Sec("sec_other");
 			Add("ps", "a_ps", null, "PS", "PS", "Home");
@@ -298,6 +312,19 @@ namespace ChiakiMouseLauncher
 		{
 			foreach (ActionRow r in rows) r.Invalidate();
 			pad.Invalidate();
+			if(holdInfo != null)
+			{
+				holdInfo.Text = Strings.F("hold_info", KeyFor("drive_hold"), KeyFor("input_hud"));
+				rampInfo.Text = Strings.F("ramp_info", KeyFor("left_stick_up"), KeyFor("drive_boost"));
+				driveControls.Text = Strings.F("drive_controls", KeyFor("drive_boost"), KeyFor("drive_horn"));
+				vInfo.Text = Strings.F("veh_info", KeyFor("drive_mode_toggle"));
+			}
+		}
+
+		string KeyFor(string action)
+		{
+			Binding b = bindings.Find(delegate(Binding x) { return x.RegName == action; });
+			return b == null || string.IsNullOrEmpty(b.Key) ? "—" : Theme.Pretty(b.Key);
 		}
 
 		string KeyForPs(string ps)
@@ -464,12 +491,33 @@ namespace ChiakiMouseLauncher
 			mInfo.Margin = new Padding(0, 0, 0, 8);
 			opts.Controls.Add(mInfo);
 
-			sensitivity = Slider(1, 40, 20);
+			sensitivity = Slider(1, 800, 300);
 			sensValue = Text_("", 10f, true, Theme.Text);
-			sensitivity.ValueChanged += delegate { sensValue.Text = (sensitivity.Value / 2.0).ToString("0.0", CultureInfo.InvariantCulture); };
-			opts.Controls.Add(SliderRow(Strings.T("sensitivity"), sensitivity, sensValue));
+			sensitivity.ValueChanged += delegate { sensValue.Text = (sensitivity.Value / 20.0).ToString("0.0#", CultureInfo.InvariantCulture); };
+			opts.Controls.Add(SliderRow(
+				Strings.T("mouse_foot"), sensitivity, sensValue));
 
-			deadzone = Slider(0, 50, 20);
+			vehicleSensitivity = Slider(1, 800, 320);
+			vehicleSensValue = Text_("16.0", 10f, true, Theme.Text);
+			vehicleSensitivity.ValueChanged += delegate {
+				vehicleSensValue.Text =
+					(vehicleSensitivity.Value / 20.0)
+					.ToString("0.0#", CultureInfo.InvariantCulture);
+			};
+			opts.Controls.Add(SliderRow(
+				Strings.T("mouse_vehicle"), vehicleSensitivity, vehicleSensValue));
+
+			aimSensitivity = Slider(1, 800, 400);
+			aimSensValue = Text_("20.0", 10f, true, Theme.Text);
+			aimSensitivity.ValueChanged += delegate {
+				aimSensValue.Text =
+					(aimSensitivity.Value / 20.0)
+					.ToString("0.0#", CultureInfo.InvariantCulture);
+			};
+			opts.Controls.Add(SliderRow(
+				Strings.T("mouse_aim"), aimSensitivity, aimSensValue));
+
+			deadzone = Slider(0, 90, 5);
 			deadValue = Text_("", 10f, true, Theme.Text);
 			deadzone.ValueChanged += delegate { deadValue.Text = (deadzone.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture); };
 			opts.Controls.Add(SliderRow(Strings.T("deadzone"), deadzone, deadValue));
@@ -482,10 +530,86 @@ namespace ChiakiMouseLauncher
 			Label vhh = Text_(Strings.T("sec_vehicle").ToUpper(Strings.Code == "tr" ? new CultureInfo("tr-TR") : CultureInfo.InvariantCulture), 9f, true, Theme.Pink);
 			vhh.Margin = new Padding(0, 16, 0, 4);
 			opts.Controls.Add(vhh);
-			Label vInfo = Text_(Strings.T("veh_info"), 8.8f, false, Theme.Muted);
+			vInfo = Text_(Strings.T("veh_info"), 8.8f, false, Theme.Muted);
 			vInfo.MaximumSize = new Size(480, 0);
 			vInfo.Margin = new Padding(0, 0, 0, 6);
 			opts.Controls.Add(vInfo);
+
+			vehicleHoldEnabled = Check(Strings.T("a_hold"));
+			vehicleHoldEnabled.Checked = true;
+			opts.Controls.Add(vehicleHoldEnabled);
+
+			holdInfo = Text_(
+				Strings.T("hold_info"),
+				8.8f, false, Theme.Muted);
+
+			holdInfo.MaximumSize = new Size(410, 0);
+			holdInfo.Margin = new Padding(0, 0, 0, 6);
+			opts.Controls.Add(holdInfo);
+
+			vehicleThrottle = Slider(0, 100, 35);
+			vehicleThrottleValue = Text_("35%", 10f, true, Theme.Text);
+			vehicleThrottle.ValueChanged += delegate {
+				vehicleThrottleValue.Text = vehicleThrottle.Value + "%";
+			};
+			opts.Controls.Add(SliderRow(
+				Strings.T("gas_normal"), vehicleThrottle, vehicleThrottleValue));
+
+			vehicleRampEnabled = Check(Strings.T("ramp_enabled"));
+			opts.Controls.Add(vehicleRampEnabled);
+
+			vehicleRampDuration = Slider(5, 100, 45);
+			vehicleRampDuration.SmallChange = 1;
+			vehicleRampDuration.LargeChange = 5;
+
+			vehicleRampDurationValue = Text_("4.5 s", 10f, true, Theme.Text);
+
+			vehicleRampDuration.ValueChanged += delegate {
+				vehicleRampDurationValue.Text =
+					(vehicleRampDuration.Value / 10.0)
+					.ToString("0.0#", CultureInfo.InvariantCulture) + " s";
+			};
+
+			opts.Controls.Add(SliderRow(
+				Strings.T("ramp_time"),
+				vehicleRampDuration,
+				vehicleRampDurationValue));
+
+			vehicleRampSmooth = Check(Strings.T("ramp_smooth"));
+			vehicleRampSmooth.Checked = true;
+			opts.Controls.Add(vehicleRampSmooth);
+
+			vehicleRampEnabled.CheckedChanged += delegate {
+				vehicleRampDuration.Enabled = vehicleRampEnabled.Checked;
+				vehicleRampSmooth.Enabled = vehicleRampEnabled.Checked;
+			};
+
+			vehicleRampEnabled.Checked = true;
+			vehicleRampDuration.Enabled = true;
+			vehicleRampSmooth.Enabled = true;
+
+			rampInfo = Text_(
+				Strings.T("ramp_info"),
+				8.8f, false, Theme.Muted);
+			rampInfo.MaximumSize = new Size(480, 0);
+			rampInfo.Margin = new Padding(0, 0, 0, 8);
+			opts.Controls.Add(rampInfo);
+
+			vehicleBrake = Slider(1, 100, 100);
+			vehicleBrakeValue = Text_("100%", 10f, true, Theme.Text);
+			vehicleBrake.ValueChanged += delegate {
+				vehicleBrakeValue.Text = vehicleBrake.Value + "%";
+			};
+			opts.Controls.Add(SliderRow(
+				Strings.T("brake_reverse"), vehicleBrake, vehicleBrakeValue));
+
+			driveControls = Text_(
+				Strings.T("drive_controls"),
+				8.8f, false, Theme.Muted);
+			driveControls.MaximumSize = new Size(410, 0);
+			driveControls.Margin = new Padding(0, 0, 0, 8);
+			opts.Controls.Add(driveControls);
+
 			// The automatic switch on △ guessed wrong too often (△ does much more than enter vehicles);
 			// it stays off and isn't offered in the UI.
 			vehAuto = new CheckBox();
@@ -574,7 +698,7 @@ namespace ChiakiMouseLauncher
 			p.Margin = new Padding(0, 0, 0, 2);
 			t.Width = 170;
 			Label l = Text_(label, 10f, false, Theme.Text);
-			l.AutoSize = false; l.Width = 150; l.Height = 24; l.Margin = new Padding(0, 6, 8, 0);
+			l.AutoSize = true; l.MinimumSize = new Size(150, 24); l.MaximumSize = new Size(150, 0); l.Margin = new Padding(0, 6, 8, 0);
 			value.Margin = new Padding(4, 6, 0, 0);
 			p.Controls.Add(l); p.Controls.Add(t); p.Controls.Add(value);
 			return p;
@@ -657,14 +781,61 @@ namespace ChiakiMouseLauncher
 				return;
 			}
 			Binding target = capturing.B;
-			// Same key on another action? Swap them so nothing is bound twice.
+			List<Binding> swaps = new List<Binding>();
 			foreach (Binding other in bindings)
-				if (other != target && other.Key == name)
-					other.Key = target.Key;
+			{
+				if (other != target && other.Key == name && !CanShare(target, other))
+				{
+					bool targetSpecial = VehicleOnly(target) || target.RegName == "drive_mode_toggle" || target.RegName == "input_hud";
+					bool otherSpecial = VehicleOnly(other) || other.RegName == "drive_mode_toggle" || other.RegName == "input_hud";
+					if (!targetSpecial && !otherSpecial)
+						swaps.Add(other);
+					else
+					{
+						status.Text = Strings.F("key_conflict", other.Label);
+						return;
+					}
+				}
+			}
+			foreach (Binding other in swaps) other.Key = target.Key;
 			target.Key = name;
 			EndCapture();
 			status.Text = name == "Ctrl" ? Strings.T("ctrl_note") : "\"" + target.Label + "\" → " + Theme.Pretty(name);
 			RefreshAll();
+		}
+
+		static bool VehicleOnly(Binding b)
+		{
+			return b.RegName == "drive_boost" || b.RegName == "drive_horn" || b.RegName == "drive_hold";
+		}
+
+		static bool CanShare(Binding a, Binding b)
+		{
+			return (VehicleOnly(a) && b.RegName == "l3") || (VehicleOnly(b) && a.RegName == "l3");
+		}
+
+		bool ValidateBindings()
+		{
+			for (int i = 0; i < bindings.Count; ++i)
+			{
+				Binding a = bindings[i];
+				if (string.IsNullOrEmpty(a.Key)) continue;
+				bool supported = false;
+				foreach (Keys key in Enum.GetValues(typeof(Keys)))
+					if (QtName(key) == a.Key) { supported = true; break; }
+				if (!supported)
+				{
+					status.Text = Strings.F("key_conflict", a.Label);
+					return false;
+				}
+				for (int j = i + 1; j < bindings.Count; ++j)
+					if (a.Key == bindings[j].Key && !CanShare(a, bindings[j]))
+					{
+						status.Text = Strings.F("key_conflict", a.Label + " / " + bindings[j].Label);
+						return false;
+					}
+			}
+			return true;
 		}
 
 		static string QtName(Keys k)
@@ -710,7 +881,7 @@ namespace ChiakiMouseLauncher
 		{
 			if (v == null) return def;
 			double d;
-			return double.TryParse(Convert.ToString(v, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out d) ? d : def;
+			return double.TryParse(Convert.ToString(v, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out d) && !double.IsNaN(d) && !double.IsInfinity(d) ? d : def;
 		}
 
 		static int ToInt(object v, int def)
@@ -735,22 +906,51 @@ namespace ChiakiMouseLauncher
 		{
 			using (RegistryKey s = Registry.CurrentUser.OpenSubKey(RegRoot + @"\settings"))
 			{
-				// New version of the default layout: start from it once instead of older leftovers
-				if (Program.ShowDefaults || Convert.ToString(Get(s, "mouselauncher_version")) != LauncherVersion)
+				// Only the explicitly requested Defaults action replaces saved values.
+				if (Program.ShowDefaults)
 				{
 					ResetDefaults();
 					status.Text = Strings.T("first_run");
 					return;
 				}
-				sensitivity.Value = Clamp((int)Math.Round(ToDouble(Get(s, "mouselook_sensitivity"), 10) * 2), sensitivity);
-				deadzone.Value = Clamp((int)Math.Round(ToDouble(Get(s, "mouselook_deadzone"), 0.2) * 100), deadzone);
+				sensitivity.Value = Clamp((int)Math.Round(
+					ToDouble(Get(s, "mouselook_sensitivity"), 15) * 20),
+					sensitivity);
+
+				vehicleSensitivity.Value = Clamp((int)Math.Round(
+					ToDouble(Get(s, "mouselook_vehicle_sensitivity"), 16) * 20),
+					vehicleSensitivity);
+
+				aimSensitivity.Value = Clamp((int)Math.Round(
+					ToDouble(Get(s, "mouselook_aim_sensitivity"), 20) * 20),
+					aimSensitivity);
+
+				vehicleHoldEnabled.Checked =
+					ToBool(Get(s, "vehicle_throttle_hold"), true);
+				deadzone.Value = Clamp((int)Math.Round(ToDouble(Get(s, "mouselook_deadzone"), 0.05) * 100), deadzone);
 				invertY.Checked = ToBool(Get(s, "mouselook_invert_y"), false);
 				mouseOnAtStart.Checked = ToBool(Get(s, "mouselook_enabled"), true);
-				vehAuto.Checked = false;
+				vehAuto.Checked = ToBool(Get(s, "vehicle_auto"), false);
 				vehExitE.Checked = ToBool(Get(s, "vehicle_exit_on_interact"), true);
 				vehDetect.Checked = ToBool(Get(s, "vehicle_detect"), true);
-				vehExitAim.Checked = false;
-				vehBeep.Checked = false;
+				vehicleThrottle.Value = Clamp(
+					ToInt(Get(s, "vehicle_throttle_percent"), 35),
+					vehicleThrottle);
+				vehicleBrake.Value = Clamp(
+					ToInt(Get(s, "vehicle_brake_percent"), 100),
+					vehicleBrake);
+
+				vehicleRampDuration.Value = Clamp(
+					ToInt(Get(s, "vehicle_ramp_ms"), 4500) / 100,
+					vehicleRampDuration);
+
+				vehicleRampSmooth.Checked =
+					ToBool(Get(s, "vehicle_ramp_smooth"), true);
+
+				vehicleRampEnabled.Checked =
+					ToBool(Get(s, "vehicle_ramp_enabled"), true);
+				vehExitAim.Checked = ToBool(Get(s, "vehicle_exit_on_aim"), false);
+				vehBeep.Checked = ToBool(Get(s, "vehicle_beep"), false);
 				SelectButton(vehLeft, Convert.ToString(Get(s, "vehicle_mouse_left")), "r1");
 				SelectButton(vehRight, Convert.ToString(Get(s, "vehicle_mouse_right")), "none");
 				SetFps(ToInt(Get(s, "fps_local_ps5"), 60) == 30 ? 30 : 60);
@@ -771,16 +971,36 @@ namespace ChiakiMouseLauncher
 
 		void UpdateValueLabels()
 		{
-			sensValue.Text = (sensitivity.Value / 2.0).ToString("0.0", CultureInfo.InvariantCulture);
-			deadValue.Text = (deadzone.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
+			sensValue.Text = (sensitivity.Value / 20.0).ToString("0.0#", CultureInfo.InvariantCulture);
+			vehicleSensValue.Text = (vehicleSensitivity.Value / 20.0)
+				.ToString("0.0#", CultureInfo.InvariantCulture);
+
+			aimSensValue.Text = (aimSensitivity.Value / 20.0)
+				.ToString("0.0#", CultureInfo.InvariantCulture);
+
+			deadValue.Text = (deadzone.Value / 100.0)
+				.ToString("0.00", CultureInfo.InvariantCulture);
 			bitValue.Text = (bitrate.Value * 5) + " Mbps";
+			vehicleThrottleValue.Text = vehicleThrottle.Value + "%";
+			vehicleBrakeValue.Text = vehicleBrake.Value + "%";
+			vehicleRampDurationValue.Text = (vehicleRampDuration.Value / 10.0).ToString("0.0", CultureInfo.InvariantCulture) + " s";
 		}
 
 		void ResetDefaults()
 		{
 			foreach (Binding b in bindings) b.Key = b.DefaultKey;
-			sensitivity.Value = 20; deadzone.Value = 20; invertY.Checked = false; mouseOnAtStart.Checked = true;
+			sensitivity.Value = 300;
+			vehicleSensitivity.Value = 320;
+			aimSensitivity.Value = 400;
+			vehicleHoldEnabled.Checked = true;
+			deadzone.Value = 5; invertY.Checked = false; mouseOnAtStart.Checked = true;
 			SetFps(60); bitrate.Value = 10;
+			vehicleThrottle.Value = 35;
+			vehicleBrake.Value = 100;
+
+			vehicleRampEnabled.Checked = true;
+			vehicleRampSmooth.Checked = true;
+			vehicleRampDuration.Value = 45;
 			vehAuto.Checked = false; vehBeep.Checked = false;
 			vehExitE.Checked = true; vehExitAim.Checked = false; vehDetect.Checked = true;
 			SelectButton(vehLeft, "r1", "r1");
@@ -795,6 +1015,7 @@ namespace ChiakiMouseLauncher
 		bool Save()
 		{
 			EndCapture();
+			if (!ValidateBindings()) return false;
 			try
 			{
 				using (RegistryKey km = Registry.CurrentUser.CreateSubKey(RegRoot + @"\keymap"))
@@ -803,7 +1024,21 @@ namespace ChiakiMouseLauncher
 				using (RegistryKey s = Registry.CurrentUser.CreateSubKey(RegRoot + @"\settings"))
 				{
 					CultureInfo inv = CultureInfo.InvariantCulture;
-					s.SetValue("mouselook_sensitivity", (sensitivity.Value / 2.0).ToString(inv), RegistryValueKind.String);
+					s.SetValue("mouselook_sensitivity",
+						(sensitivity.Value / 20.0).ToString(inv),
+						RegistryValueKind.String);
+
+					s.SetValue("mouselook_vehicle_sensitivity",
+						(vehicleSensitivity.Value / 20.0).ToString(inv),
+						RegistryValueKind.String);
+
+					s.SetValue("mouselook_aim_sensitivity",
+						(aimSensitivity.Value / 20.0).ToString(inv),
+						RegistryValueKind.String);
+
+					s.SetValue("vehicle_throttle_hold",
+						vehicleHoldEnabled.Checked ? "true" : "false",
+						RegistryValueKind.String);
 					s.SetValue("mouselook_deadzone", (deadzone.Value / 100.0).ToString(inv), RegistryValueKind.String);
 					s.SetValue("mouselook_invert_y", invertY.Checked ? "true" : "false", RegistryValueKind.String);
 					s.SetValue("mouselook_enabled", mouseOnAtStart.Checked ? "true" : "false", RegistryValueKind.String);
@@ -811,6 +1046,24 @@ namespace ChiakiMouseLauncher
 					s.SetValue("vehicle_exit_on_interact", vehExitE.Checked ? "true" : "false", RegistryValueKind.String);
 					s.SetValue("vehicle_exit_on_aim", vehExitAim.Checked ? "true" : "false", RegistryValueKind.String);
 					s.SetValue("vehicle_detect", vehDetect.Checked ? "true" : "false", RegistryValueKind.String);
+					s.SetValue("vehicle_throttle_percent",
+						vehicleThrottle.Value.ToString(inv),
+						RegistryValueKind.String);
+					s.SetValue("vehicle_brake_percent",
+						vehicleBrake.Value.ToString(inv),
+						RegistryValueKind.String);
+
+					s.SetValue("vehicle_ramp_enabled",
+						vehicleRampEnabled.Checked ? "true" : "false",
+						RegistryValueKind.String);
+
+					s.SetValue("vehicle_ramp_smooth",
+						vehicleRampSmooth.Checked ? "true" : "false",
+						RegistryValueKind.String);
+
+					s.SetValue("vehicle_ramp_ms",
+						(vehicleRampDuration.Value * 100).ToString(inv),
+						RegistryValueKind.String);
 					s.SetValue("vehicle_beep", vehBeep.Checked ? "true" : "false", RegistryValueKind.String);
 					s.SetValue("vehicle_mouse_left", PsButtonNames[Math.Max(0, vehLeft.SelectedIndex)], RegistryValueKind.String);
 					s.SetValue("vehicle_mouse_right", PsButtonNames[Math.Max(0, vehRight.SelectedIndex)], RegistryValueKind.String);

@@ -7,6 +7,12 @@ set -e
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 ROOT="$(pwd)"
 OUT="${1:-$ROOT/dist/chiaki-ng-kbm}"
+# Never replace a stable build or any existing output directory.
+if [ -e "$OUT" ]; then
+	echo "Output already exists; choose a new directory: $OUT" >&2
+	exit 1
+fi
+python3 scripts/generate-kbm-translations.py --check
 
 # Meson's Python needs a Windows home directory
 if [ -z "$USERPROFILE" ]; then
@@ -41,7 +47,6 @@ if tasklist //FI "IMAGENAME eq chiaki.exe" 2>/dev/null | grep -qi 'chiaki.exe'; 
 	echo "chiaki.exe is running: close it first."
 	exit 1
 fi
-rm -rf "$OUT"
 mkdir -p "$OUT"
 ./scripts/deploy-windows-msys2.sh "$OUT/chiaki-ng-Win" build/gui/chiaki.exe "$ROOT/build/third-party/cpp-steam-tools" /mingw64 gui/src/qml
 

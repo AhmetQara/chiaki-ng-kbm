@@ -74,6 +74,15 @@ jobs:
       - name: Build
         run: scripts/build-windows-kbm.sh "$(pwd)/dist/chiaki-ng-kbm"
 
+      - name: Test native input policy
+        run: |
+          cmake --build build --target chiaki-unit chiaki-kbm-unit chiaki-kbm-keybindings
+          ctest --test-dir build --output-on-failure
+
+      - name: Test launcher settings and bindings
+        shell: pwsh
+        run: ./scripts/test-kbm-launcher.ps1
+
       - name: Package
         run: |
           VERSION="${GITHUB_REF_NAME//\//-}"

@@ -31,9 +31,11 @@
 #include "sessionlog.h"
 #include "controllermanager.h"
 #include "settings.h"
+#include "kbmdriving.h"
 
 #include <QObject>
 #include <QImage>
+#include <QKeySequence>
 #include <QMouseEvent>
 #include <QMutex>
 #include <QTimer>
@@ -243,8 +245,13 @@ class StreamSession : public QObject
 		// Mouse look: raw mouse movement -> right stick, buttons -> R2/L2/R3/L1/R1
 		ChiakiControllerState mouse_state;
 		bool mouse_look_active;
-		double mouse_look_sensitivity;
-		double mouse_look_deadzone;
+		double mouse_look_sensitivity = KbmDriving::FootSensitivity;
+		double mouse_vehicle_sensitivity = KbmDriving::VehicleSensitivity;
+		double mouse_aim_sensitivity = KbmDriving::AimSensitivity;
+		bool mouse_aim_active = false;
+		int CurrentMouseProfile() const;
+		double CurrentMouseSensitivity() const;
+		double mouse_look_deadzone = KbmDriving::Deadzone;
 		double mouse_look_curve;
 		double mouse_look_smoothing;
 		bool mouse_look_invert_y;
@@ -256,6 +263,34 @@ class StreamSession : public QObject
 
 		// Vehicle mode: while on, the keys for left stick up/down also press R2/L2 (gas/brake)
 		bool drive_mode;
+
+		int drive_throttle_percent = 35;
+		int drive_brake_percent = 100;
+
+		bool drive_ramp_enabled = true;
+		bool drive_ramp_smooth = true;
+		int drive_ramp_ms = 4500;
+
+		QElapsedTimer drive_accel_clock;
+		QTimer *drive_ramp_timer = nullptr;
+
+		void SetDriveAcceleration(bool down);
+		uint8_t CurrentDriveThrottle() const;
+
+		KbmDriving::InputState drive_inputs;
+
+		bool drive_hold_enabled = true;
+		void SetThrottleHold(uint8_t value);
+
+		bool local_input_active = true;
+		bool physical_controller_active = false;
+		int drive_boost_key = 0, drive_horn_key = 0, drive_hold_key = 0, input_hud_key = 0;
+		void ValidateSpecialKeys();
+		bool input_hud_enabled = false;
+		void PublishInputHud(const ChiakiControllerState &state);
+
+		void ResetDriveInputs();
+		void ApplyDriveInputs(ChiakiControllerState &state);
 		int drive_toggle_key;
 		bool drive_auto;          // △ (enter / exit vehicle) also flips vehicle mode
 		bool drive_beep;          // play a sound when vehicle mode changes
@@ -265,7 +300,7 @@ class StreamSession : public QObject
 		uint32_t drive_left_bit, drive_right_bit;
 		int drive_left_analog, drive_right_analog;
 		int focus_key;            // one key that presses L3 + R3 together
-		void SetDriveMode(bool on);
+		void SetDriveMode(bool on, bool manual = false);
 		void SetMouseButton(uint32_t bit, int analog, bool down);
 
 		// Vehicle detection: the PS5 sends adaptive-trigger effects for the DualSense, and games
@@ -417,6 +452,9 @@ class StreamSession : public QObject
 		void SetMouseLookActive(bool active);
 		void HandleRawMouse(int dx, int dy, uint16_t button_flags);
 		void ResetMouseLook();
+		void SetLocalInputActive(bool active);
+		QString ThrottleHoldKey() const { return drive_hold_key ? QKeySequence(drive_hold_key).toString(QKeySequence::NativeText) : QString(); }
+		QString InputHudKey() const { return input_hud_key ? QKeySequence(input_hud_key).toString(QKeySequence::NativeText) : QString(); }
 #if CHIAKI_GUI_ENABLE_SPEEX
 		bool ProcessMicFrame(int16_t *echo_buf);
 #endif
@@ -424,9 +462,16 @@ class StreamSession : public QObject
 		void DrainMicRingBuffer();
 		void ReadMic(const QByteArray &micdata);
 
-		void BlockInput(bool block) { input_block = block ? 1 : 2; SendFeedbackState(); }
+		void BlockInput(bool block);
 
 	signals:
+		void ThrottleHoldChanged(bool enabled, int percent);
+		void InputHudToggled(bool enabled);
+		void InputHudSample(int gas, int brake, int steering,
+							bool vehicle, int hold,
+							int profile, double sensitivity);
+		void DriveModeChanged(bool enabled, bool manual,
+							  const QString &toggleKey);
 		void FfmpegFrameAvailable();
 		void RumbleHapticPushed(uint16_t strength);
 #if CHIAKI_GUI_ENABLE_STEAMDECK_NATIVE

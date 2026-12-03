@@ -40,3 +40,17 @@ target_link_libraries(chiaki-unit chiaki-lib munit)
 if(CHIAKI_ENABLE_FFMPEG_DECODER)
 	target_link_libraries(chiaki-unit FFMPEG::avcodec FFMPEG::avutil)
 endif()
+
+# KBM driving policy has no GUI/session/hardware dependencies.
+add_executable(chiaki-kbm-unit kbm_driving.cpp)
+target_include_directories(chiaki-kbm-unit PRIVATE ../gui/include ../lib/include)
+set_target_properties(chiaki-kbm-unit PROPERTIES CXX_STANDARD 17)
+add_test(NAME kbm-driving COMMAND chiaki-kbm-unit)
+
+if(CHIAKI_ENABLE_GUI)
+	find_package(Qt6 REQUIRED COMPONENTS Gui)
+	add_executable(chiaki-kbm-keybindings kbm_keybindings.cpp)
+	target_include_directories(chiaki-kbm-keybindings PRIVATE ../gui/include)
+	target_link_libraries(chiaki-kbm-keybindings Qt::Gui)
+	add_test(NAME kbm-keybindings COMMAND chiaki-kbm-keybindings)
+endif()
