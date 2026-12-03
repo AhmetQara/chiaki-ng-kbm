@@ -256,6 +256,17 @@ class StreamSession : public QObject
 
 		// Vehicle mode: while on, the keys for left stick up/down also press R2/L2 (gas/brake)
 		bool drive_mode;
+
+        int drive_throttle_percent = 50;
+        int drive_brake_percent = 100;
+
+        bool drive_accel_down = false;
+        bool drive_brake_down = false;
+        bool drive_boost_down = false;
+        bool drive_horn_down = false;
+
+        void ResetDriveInputs();
+        void ApplyDriveInputs(ChiakiControllerState &state);
 		int drive_toggle_key;
 		bool drive_auto;          // △ (enter / exit vehicle) also flips vehicle mode
 		bool drive_beep;          // play a sound when vehicle mode changes

@@ -14,6 +14,7 @@
 #include <mouselook_win.h>
 
 #include <QKeyEvent>
+#include <QGuiApplication>
 #include <QKeySequence>
 #include <QMutexLocker>
 #include <QSettings>
@@ -577,7 +578,13 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 		drive_toggle_key = KeyFromName(ml.value("keymap/drive_mode_toggle", QStringLiteral("V")).toString());
 		focus_key = KeyFromName(ml.value("keymap/focus_mode", QStringLiteral("CapsLock")).toString());
 		// Off by default: △ is used for much more than getting in and out of vehicles
-		drive_auto = ml.value("settings/vehicle_auto", false).toBool();
+		drive_throttle_percent = std::clamp(
+            ml.value("settings/vehicle_throttle_percent", 50).toInt(),
+            0, 100);
+        drive_brake_percent = std::clamp(
+            ml.value("settings/vehicle_brake_percent", 100).toInt(),
+            1, 100);
+        drive_auto = ml.value("settings/vehicle_auto", false).toBool();
 		drive_beep = ml.value("settings/vehicle_beep", false).toBool();
 		drive_exit_on_interact = ml.value("settings/vehicle_exit_on_interact", true).toBool();
 		// Off: right click in a vehicle is how people try to aim after picking a weapon
@@ -586,7 +593,20 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 		// "none" (or anything unknown) = the button does nothing in vehicle mode
 		ButtonFromName(ml.value("settings/vehicle_mouse_right", QStringLiteral("none")).toString(), &drive_right_bit, &drive_right_analog);
 	}
-	drive_mode = false;
+
+    drive_mode = false;
+
+    connect(qGuiApp, &QGuiApplication::applicationStateChanged,
+        this, [this](Qt::ApplicationState state) {
+            if(state != Qt::ApplicationActive && drive_mode)
+            {
+                ResetDriveInputs();
+                chiaki_controller_state_set_idle(&keyboard_state);
+                if(session_started)
+                    SendFeedbackState();
+            }
+        });
+
 	{
 		QSettings ml(QStringLiteral("Chiaki"), QStringLiteral("Chiaki"));
 		veh_detect = ml.value("settings/vehicle_detect", true).toBool();
@@ -1068,11 +1088,45 @@ void StreamSession::SetMouseButton(uint32_t bit, int analog, bool down)
 		mouse_state.buttons &= ~bit;
 }
 
+void StreamSession::ResetDriveInputs()
+{
+    drive_accel_down = false;
+    drive_brake_down = false;
+    drive_boost_down = false;
+    drive_horn_down = false;
+}
+
+void StreamSession::ApplyDriveInputs(ChiakiControllerState &state)
+{
+    if(!drive_mode)
+        return;
+
+    const int throttle = drive_boost_down
+        ? 100 : drive_throttle_percent;
+
+    const uint8_t gas = drive_accel_down
+        ? static_cast<uint8_t>((throttle * 255 + 50) / 100)
+        : 0;
+
+    const uint8_t brake = drive_brake_down
+        ? static_cast<uint8_t>((drive_brake_percent * 255 + 50) / 100)
+        : 0;
+
+    state.r2_state = std::max(state.r2_state, gas);
+    state.l2_state = std::max(state.l2_state, brake);
+
+    if(drive_horn_down)
+        state.buttons |= CHIAKI_CONTROLLER_BUTTON_L3;
+}
+
 void StreamSession::SetDriveMode(bool on)
 {
 	if(on == drive_mode)
 		return;
 	drive_mode = on;
+    ResetDriveInputs();
+    keyboard_state.buttons &= ~CHIAKI_CONTROLLER_BUTTON_L3;
+    keyboard_state.left_y = 0;
 	// Let go of everything the mode changes the meaning of, so nothing stays held
 	keyboard_state.l2_state = 0;
 	keyboard_state.r2_state = 0;
@@ -1289,6 +1343,25 @@ void StreamSession::HandleKeyboardEvent(QKeyEvent *event)
 		}
 		return;
 	}
+    if(drive_mode &&
+       (event->key() == Qt::Key_Shift ||
+        event->key() == Qt::Key_H))
+    {
+        if(!event->isAutoRepeat())
+        {
+            const bool down =
+                event->type() == QEvent::Type::KeyPress;
+
+            if(event->key() == Qt::Key_Shift)
+                drive_boost_down = down;
+            else
+                drive_horn_down = down;
+
+            SendFeedbackState();
+        }
+        return;
+    }
+
 	if(key_map.contains(Qt::Key(event->key())) == false)
 		return;
 
@@ -1314,9 +1387,9 @@ void StreamSession::HandleKeyboardEvent(QKeyEvent *event)
 	{
 		// In vehicle mode forward / back are also gas (R2) / brake-reverse (L2)
 		if(button == static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_UP))
-			keyboard_state.r2_state = press_event ? 0xff : 0;
+			drive_accel_down = press_event;
 		else if(button == static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_DOWN))
-			keyboard_state.l2_state = press_event ? 0xff : 0;
+			drive_brake_down = press_event;
 	}
 
 	switch(button)
@@ -1645,6 +1718,7 @@ void StreamSession::DpadSendFeedbackState()
 	chiaki_controller_state_or(&state, &state, &sdeck_state);
 #endif
 	chiaki_controller_state_or(&state, &state, &keyboard_state);
+	ApplyDriveInputs(state);
 	chiaki_controller_state_or(&state, &state, &touch_state);
 	chiaki_controller_state_or(&state, &state, &mouse_state);
 
@@ -1657,6 +1731,7 @@ void StreamSession::DpadSendFeedbackState()
 		{
 			chiaki_controller_state_set_idle(&state);
 			chiaki_controller_state_set_idle(&keyboard_state);
+			ResetDriveInputs();
 			chiaki_controller_state_set_idle(&mouse_state);
 		}
 	}
@@ -1703,6 +1778,7 @@ void StreamSession::SendFeedbackState()
 	chiaki_controller_state_or(&state, &state, &sdeck_state);
 #endif
 	chiaki_controller_state_or(&state, &state, &keyboard_state);
+	ApplyDriveInputs(state);
 	chiaki_controller_state_or(&state, &state, &touch_state);
 	chiaki_controller_state_or(&state, &state, &mouse_state);
 
@@ -1715,6 +1791,7 @@ void StreamSession::SendFeedbackState()
 		{
 			chiaki_controller_state_set_idle(&state);
 			chiaki_controller_state_set_idle(&keyboard_state);
+			ResetDriveInputs();
 			chiaki_controller_state_set_idle(&mouse_state);
 		}
 	}

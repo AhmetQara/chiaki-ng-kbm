@@ -183,6 +183,8 @@ namespace ChiakiMouseLauncher
 		ActionRow capturing;
 		ControllerView pad;
 		TrackBar sensitivity, deadzone, bitrate;
+        TrackBar vehicleThrottle, vehicleBrake;
+        Label vehicleThrottleValue, vehicleBrakeValue;
 		Label sensValue, deadValue, bitValue, status;
 		CheckBox invertY, mouseOnAtStart;
 		Button fps30, fps60;
@@ -486,6 +488,29 @@ namespace ChiakiMouseLauncher
 			vInfo.MaximumSize = new Size(480, 0);
 			vInfo.Margin = new Padding(0, 0, 0, 6);
 			opts.Controls.Add(vInfo);
+
+            vehicleThrottle = Slider(0, 100, 50);
+            vehicleThrottleValue = Text_("50%", 10f, true, Theme.Text);
+            vehicleThrottle.ValueChanged += delegate {
+                vehicleThrottleValue.Text = vehicleThrottle.Value + "%";
+            };
+            opts.Controls.Add(SliderRow(
+                "Gas pedal (normal)", vehicleThrottle, vehicleThrottleValue));
+
+            vehicleBrake = Slider(1, 100, 100);
+            vehicleBrakeValue = Text_("100%", 10f, true, Theme.Text);
+            vehicleBrake.ValueChanged += delegate {
+                vehicleBrakeValue.Text = vehicleBrake.Value + "%";
+            };
+            opts.Controls.Add(SliderRow(
+                "Brake / reverse", vehicleBrake, vehicleBrakeValue));
+
+            Label driveControls = Text_(
+                "Shift: full throttle | H: horn (vehicle only)",
+                8.8f, false, Theme.Muted);
+            driveControls.Margin = new Padding(0, 0, 0, 8);
+            opts.Controls.Add(driveControls);
+
 			// The automatic switch on △ guessed wrong too often (△ does much more than enter vehicles);
 			// it stays off and isn't offered in the UI.
 			vehAuto = new CheckBox();
@@ -749,6 +774,12 @@ namespace ChiakiMouseLauncher
 				vehAuto.Checked = false;
 				vehExitE.Checked = ToBool(Get(s, "vehicle_exit_on_interact"), true);
 				vehDetect.Checked = ToBool(Get(s, "vehicle_detect"), true);
+                vehicleThrottle.Value = Clamp(
+                    ToInt(Get(s, "vehicle_throttle_percent"), 50),
+                    vehicleThrottle);
+                vehicleBrake.Value = Clamp(
+                    ToInt(Get(s, "vehicle_brake_percent"), 100),
+                    vehicleBrake);
 				vehExitAim.Checked = false;
 				vehBeep.Checked = false;
 				SelectButton(vehLeft, Convert.ToString(Get(s, "vehicle_mouse_left")), "r1");
@@ -774,6 +805,8 @@ namespace ChiakiMouseLauncher
 			sensValue.Text = (sensitivity.Value / 2.0).ToString("0.0", CultureInfo.InvariantCulture);
 			deadValue.Text = (deadzone.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
 			bitValue.Text = (bitrate.Value * 5) + " Mbps";
+            vehicleThrottleValue.Text = vehicleThrottle.Value + "%";
+            vehicleBrakeValue.Text = vehicleBrake.Value + "%";
 		}
 
 		void ResetDefaults()
@@ -781,6 +814,8 @@ namespace ChiakiMouseLauncher
 			foreach (Binding b in bindings) b.Key = b.DefaultKey;
 			sensitivity.Value = 20; deadzone.Value = 20; invertY.Checked = false; mouseOnAtStart.Checked = true;
 			SetFps(60); bitrate.Value = 10;
+            vehicleThrottle.Value = 50;
+            vehicleBrake.Value = 100;
 			vehAuto.Checked = false; vehBeep.Checked = false;
 			vehExitE.Checked = true; vehExitAim.Checked = false; vehDetect.Checked = true;
 			SelectButton(vehLeft, "r1", "r1");
@@ -811,6 +846,12 @@ namespace ChiakiMouseLauncher
 					s.SetValue("vehicle_exit_on_interact", vehExitE.Checked ? "true" : "false", RegistryValueKind.String);
 					s.SetValue("vehicle_exit_on_aim", vehExitAim.Checked ? "true" : "false", RegistryValueKind.String);
 					s.SetValue("vehicle_detect", vehDetect.Checked ? "true" : "false", RegistryValueKind.String);
+                    s.SetValue("vehicle_throttle_percent",
+                        vehicleThrottle.Value.ToString(inv),
+                        RegistryValueKind.String);
+                    s.SetValue("vehicle_brake_percent",
+                        vehicleBrake.Value.ToString(inv),
+                        RegistryValueKind.String);
 					s.SetValue("vehicle_beep", vehBeep.Checked ? "true" : "false", RegistryValueKind.String);
 					s.SetValue("vehicle_mouse_left", PsButtonNames[Math.Max(0, vehLeft.SelectedIndex)], RegistryValueKind.String);
 					s.SetValue("vehicle_mouse_right", PsButtonNames[Math.Max(0, vehRight.SelectedIndex)], RegistryValueKind.String);
