@@ -50,6 +50,7 @@ class QHBoxLayout;
 class QFrame;
 class StatsOverlayWidget;
 class DriveModeOverlayWidget;
+class InputHudWidget;
 class BufferedPlaybackPacerThread;
 class DeferredPresentPacerThread;
 class DeferredSwapThread;
@@ -413,6 +414,7 @@ private:
     QAtomicInteger<int> stats_overlay_active = 0;
     StatsOverlayWidget *stats_overlay_widget = nullptr;
     DriveModeOverlayWidget *drive_mode_overlay = nullptr;
+    InputHudWidget *input_hud_widget = nullptr;
     bool stats_overlay_visible = false;
     QAtomicInteger<quint64> startup_video_visible_generation = 0;
     bool startup_warmup_frame_active = false;

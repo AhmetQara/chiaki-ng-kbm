@@ -244,6 +244,10 @@ class StreamSession : public QObject
 		ChiakiControllerState mouse_state;
 		bool mouse_look_active;
 		double mouse_look_sensitivity;
+        double mouse_vehicle_sensitivity = 16.0;
+        double mouse_aim_sensitivity = 7.0;
+        int CurrentMouseProfile() const;
+        double CurrentMouseSensitivity() const;
 		double mouse_look_deadzone;
 		double mouse_look_curve;
 		double mouse_look_smoothing;
@@ -274,6 +278,13 @@ class StreamSession : public QObject
         bool drive_brake_down = false;
         bool drive_boost_down = false;
         bool drive_horn_down = false;
+
+        bool drive_hold_enabled = true;
+        uint8_t drive_hold_value = 0;
+        void SetThrottleHold(uint8_t value);
+
+        bool input_hud_enabled = false;
+        void PublishInputHud(const ChiakiControllerState &state);
 
         void ResetDriveInputs();
         void ApplyDriveInputs(ChiakiControllerState &state);
@@ -448,6 +459,11 @@ class StreamSession : public QObject
 		void BlockInput(bool block) { input_block = block ? 1 : 2; SendFeedbackState(); }
 
 	signals:
+        void ThrottleHoldChanged(bool enabled, int percent);
+        void InputHudToggled(bool enabled);
+        void InputHudSample(int gas, int brake, int steering,
+                            bool vehicle, int hold,
+                            int profile, double sensitivity);
         void DriveModeChanged(bool enabled, bool manual,
                               const QString &toggleKey);
 		void FfmpegFrameAvailable();

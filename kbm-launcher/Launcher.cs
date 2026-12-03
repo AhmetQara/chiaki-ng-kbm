@@ -183,6 +183,9 @@ namespace ChiakiMouseLauncher
 		ActionRow capturing;
 		ControllerView pad;
 		TrackBar sensitivity, deadzone, bitrate;
+        TrackBar vehicleSensitivity, aimSensitivity;
+        Label vehicleSensValue, aimSensValue;
+        CheckBox vehicleHoldEnabled;
         TrackBar vehicleThrottle, vehicleBrake;
         Label vehicleThrottleValue, vehicleBrakeValue;
 
@@ -470,10 +473,31 @@ namespace ChiakiMouseLauncher
 			mInfo.Margin = new Padding(0, 0, 0, 8);
 			opts.Controls.Add(mInfo);
 
-			sensitivity = Slider(1, 40, 20);
+			sensitivity = Slider(1, 40, 26);
 			sensValue = Text_("", 10f, true, Theme.Text);
 			sensitivity.ValueChanged += delegate { sensValue.Text = (sensitivity.Value / 2.0).ToString("0.0", CultureInfo.InvariantCulture); };
-			opts.Controls.Add(SliderRow(Strings.T("sensitivity"), sensitivity, sensValue));
+			opts.Controls.Add(SliderRow(
+                "Mouse on foot", sensitivity, sensValue));
+
+            vehicleSensitivity = Slider(1, 40, 32);
+            vehicleSensValue = Text_("16.0", 10f, true, Theme.Text);
+            vehicleSensitivity.ValueChanged += delegate {
+                vehicleSensValue.Text =
+                    (vehicleSensitivity.Value / 2.0)
+                    .ToString("0.0", CultureInfo.InvariantCulture);
+            };
+            opts.Controls.Add(SliderRow(
+                "Mouse in vehicle", vehicleSensitivity, vehicleSensValue));
+
+            aimSensitivity = Slider(1, 40, 14);
+            aimSensValue = Text_("7.0", 10f, true, Theme.Text);
+            aimSensitivity.ValueChanged += delegate {
+                aimSensValue.Text =
+                    (aimSensitivity.Value / 2.0)
+                    .ToString("0.0", CultureInfo.InvariantCulture);
+            };
+            opts.Controls.Add(SliderRow(
+                "Mouse aiming", aimSensitivity, aimSensValue));
 
 			deadzone = Slider(0, 50, 20);
 			deadValue = Text_("", 10f, true, Theme.Text);
@@ -492,6 +516,19 @@ namespace ChiakiMouseLauncher
 			vInfo.MaximumSize = new Size(480, 0);
 			vInfo.Margin = new Padding(0, 0, 0, 6);
 			opts.Controls.Add(vInfo);
+
+            vehicleHoldEnabled = Check("Throttle hold (T)");
+            vehicleHoldEnabled.Checked = true;
+            opts.Controls.Add(vehicleHoldEnabled);
+
+            Label holdInfo = Text_(
+                "Press T while accelerating to hold throttle. " +
+                "Brake or press T again to cancel. F5 toggles input HUD.",
+                8.8f, false, Theme.Muted);
+
+            holdInfo.MaximumSize = new Size(410, 0);
+            holdInfo.Margin = new Padding(0, 0, 0, 6);
+            opts.Controls.Add(holdInfo);
 
             vehicleThrottle = Slider(0, 100, 35);
             vehicleThrottleValue = Text_("35%", 10f, true, Theme.Text);
@@ -811,7 +848,20 @@ namespace ChiakiMouseLauncher
 					status.Text = Strings.T("first_run");
 					return;
 				}
-				sensitivity.Value = Clamp((int)Math.Round(ToDouble(Get(s, "mouselook_sensitivity"), 10) * 2), sensitivity);
+				sensitivity.Value = Clamp((int)Math.Round(
+                    ToDouble(Get(s, "mouselook_sensitivity"), 13) * 2),
+                    sensitivity);
+
+                vehicleSensitivity.Value = Clamp((int)Math.Round(
+                    ToDouble(Get(s, "mouselook_vehicle_sensitivity"), 16) * 2),
+                    vehicleSensitivity);
+
+                aimSensitivity.Value = Clamp((int)Math.Round(
+                    ToDouble(Get(s, "mouselook_aim_sensitivity"), 7) * 2),
+                    aimSensitivity);
+
+                vehicleHoldEnabled.Checked =
+                    ToBool(Get(s, "vehicle_throttle_hold"), true);
 				deadzone.Value = Clamp((int)Math.Round(ToDouble(Get(s, "mouselook_deadzone"), 0.2) * 100), deadzone);
 				invertY.Checked = ToBool(Get(s, "mouselook_invert_y"), false);
 				mouseOnAtStart.Checked = ToBool(Get(s, "mouselook_enabled"), true);
@@ -857,7 +907,14 @@ namespace ChiakiMouseLauncher
 		void UpdateValueLabels()
 		{
 			sensValue.Text = (sensitivity.Value / 2.0).ToString("0.0", CultureInfo.InvariantCulture);
-			deadValue.Text = (deadzone.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
+            vehicleSensValue.Text = (vehicleSensitivity.Value / 2.0)
+                .ToString("0.0", CultureInfo.InvariantCulture);
+
+            aimSensValue.Text = (aimSensitivity.Value / 2.0)
+                .ToString("0.0", CultureInfo.InvariantCulture);
+
+            deadValue.Text = (deadzone.Value / 100.0)
+                .ToString("0.00", CultureInfo.InvariantCulture);
 			bitValue.Text = (bitrate.Value * 5) + " Mbps";
             vehicleThrottleValue.Text = vehicleThrottle.Value + "%";
             vehicleBrakeValue.Text = vehicleBrake.Value + "%";
@@ -866,7 +923,11 @@ namespace ChiakiMouseLauncher
 		void ResetDefaults()
 		{
 			foreach (Binding b in bindings) b.Key = b.DefaultKey;
-			sensitivity.Value = 20; deadzone.Value = 20; invertY.Checked = false; mouseOnAtStart.Checked = true;
+			sensitivity.Value = 26;
+            vehicleSensitivity.Value = 32;
+            aimSensitivity.Value = 14;
+            vehicleHoldEnabled.Checked = true;
+            deadzone.Value = 20; invertY.Checked = false; mouseOnAtStart.Checked = true;
 			SetFps(60); bitrate.Value = 10;
             vehicleThrottle.Value = 35;
             vehicleBrake.Value = 100;
@@ -896,7 +957,21 @@ namespace ChiakiMouseLauncher
 				using (RegistryKey s = Registry.CurrentUser.CreateSubKey(RegRoot + @"\settings"))
 				{
 					CultureInfo inv = CultureInfo.InvariantCulture;
-					s.SetValue("mouselook_sensitivity", (sensitivity.Value / 2.0).ToString(inv), RegistryValueKind.String);
+					s.SetValue("mouselook_sensitivity",
+                        (sensitivity.Value / 2.0).ToString(inv),
+                        RegistryValueKind.String);
+
+                    s.SetValue("mouselook_vehicle_sensitivity",
+                        (vehicleSensitivity.Value / 2.0).ToString(inv),
+                        RegistryValueKind.String);
+
+                    s.SetValue("mouselook_aim_sensitivity",
+                        (aimSensitivity.Value / 2.0).ToString(inv),
+                        RegistryValueKind.String);
+
+                    s.SetValue("vehicle_throttle_hold",
+                        vehicleHoldEnabled.Checked ? "true" : "false",
+                        RegistryValueKind.String);
 					s.SetValue("mouselook_deadzone", (deadzone.Value / 100.0).ToString(inv), RegistryValueKind.String);
 					s.SetValue("mouselook_invert_y", invertY.Checked ? "true" : "false", RegistryValueKind.String);
 					s.SetValue("mouselook_enabled", mouseOnAtStart.Checked ? "true" : "false", RegistryValueKind.String);
