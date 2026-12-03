@@ -36,6 +36,7 @@ extern "C" {
 #include <QPainter>
 #include <QPen>
 #include <QFontMetrics>
+#include <kbmstrings.h>
 #include <QLabel>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -130,7 +131,7 @@ public:
         setAttribute(Qt::WA_TransparentForMouseEvents);
         setFocusPolicy(Qt::NoFocus);
 
-        setFixedSize(390, 78);
+        setFixedSize(410, 78);
 
         hideTimer.setSingleShot(true);
         connect(&hideTimer, &QTimer::timeout,
@@ -156,6 +157,11 @@ public:
                 dismiss();
             else if(isVisible())
                 syncPosition();
+        });
+
+        connect(owner, &QmlMainWindow::hasVideoChanged, this, [this] {
+            if(!canShow())
+                dismiss();
         });
 
         connect(backend, &QmlBackend::sessionChanged,
@@ -240,11 +246,11 @@ protected:
             Qt::AlignLeft | Qt::AlignVCenter,
             holdNotice
                 ? (holdOn
-                    ? QStringLiteral("Gasdruck-Halter aktiv")
-                    : QStringLiteral("Gasdruck-Halter aus"))
+                    ? KbmOverlayText("overlay_hold_on")
+                    : KbmOverlayText("overlay_hold_off"))
                 : (vehicle
-                    ? QStringLiteral("Fahrmodus aktiviert")
-                    : QStringLiteral("Zu-Fuß-Modus aktiviert")));
+                    ? KbmOverlayText("overlay_vehicle")
+                    : KbmOverlayText("overlay_foot")));
 
         QFont smallFont = font();
         smallFont.setPixelSize(13);
@@ -254,7 +260,7 @@ protected:
         if(!toggleKey.isEmpty())
         {
             QFontMetrics fm(smallFont);
-            const QString prefix = QStringLiteral("Drücke");
+            const QString prefix = KbmOverlayText("overlay_press");
             p.drawText(QRect(99, 40, 100, 25),
                        Qt::AlignLeft | Qt::AlignVCenter, prefix);
 
@@ -271,13 +277,13 @@ protected:
 
             p.setPen(QColor(205, 208, 215));
             p.drawText(
-                QRect(keyX + keyW + 7, 40, 135, 25),
+                QRect(keyX + keyW + 7, 40, width() - keyX - keyW - 17, 25),
                 Qt::AlignLeft | Qt::AlignVCenter,
                 holdNotice
                     ? (holdOn
-                        ? QStringLiteral("zum Beenden")
-                        : QStringLiteral("beim Gasgeben"))
-                    : QStringLiteral("zum Wechseln"));
+                        ? KbmOverlayText("overlay_cancel")
+                        : KbmOverlayText("overlay_accelerating"))
+                    : KbmOverlayText("overlay_switch"));
         }
     }
 
@@ -285,6 +291,7 @@ private:
     QPointer<QmlMainWindow> owner;
     QMetaObject::Connection modeConnection;
     QMetaObject::Connection holdConnection;
+    QMetaObject::Connection destroyConnection;
     bool holdNotice = false;
     bool holdOn = false;
     QTimer hideTimer;
@@ -326,19 +333,21 @@ private:
         dismiss();
         QObject::disconnect(modeConnection);
         QObject::disconnect(holdConnection);
+        QObject::disconnect(destroyConnection);
 
         if(!session)
             return;
 
+        destroyConnection = connect(session, &QObject::destroyed, this, [this] { dismiss(); });
         holdConnection = connect(
             session, &StreamSession::ThrottleHoldChanged,
-            this, [this](bool enabled, int) {
+            this, [this, session](bool enabled, int) {
                 if(!canShow())
                     return;
 
                 holdNotice = true;
                 holdOn = enabled;
-                toggleKey = QStringLiteral("T");
+                toggleKey = session->ThrottleHoldKey();
 
                 syncPosition();
                 winId();
@@ -459,15 +468,15 @@ protected:
         p.drawText(QRect(15, 10, 230, 24),
             Qt::AlignLeft | Qt::AlignVCenter,
             vehicle
-                ? QStringLiteral("Fahrzeugsteuerung")
-                : QStringLiteral("Zu-Fuß-Steuerung"));
+                ? KbmOverlayText("overlay_vehicle_controls")
+                : KbmOverlayText("overlay_foot_controls"));
 
         p.setFont(normal);
         p.setPen(QColor(170, 175, 185));
 
-        p.drawText(QRect(244, 10, 24, 24),
+        p.drawText(QRect(225, 10, 43, 24),
             Qt::AlignRight | Qt::AlignVCenter,
-            QStringLiteral("F5"));
+            hudKey);
 
         auto meter = [&](const QString &name, int value,
                          int y, const QColor &color) {
@@ -495,16 +504,16 @@ protected:
             }
         };
 
-        meter(vehicle ? QStringLiteral("Gas") : QStringLiteral("R2"),
+        meter(vehicle ? KbmOverlayText("overlay_gas") : QStringLiteral("R2"),
             gas, 41, QColor(112, 207, 145));
 
-        meter(vehicle ? QStringLiteral("Bremse") : QStringLiteral("L2"),
+        meter(vehicle ? KbmOverlayText("overlay_brake") : QStringLiteral("L2"),
             brake, 76, QColor(239, 119, 119));
 
         p.setPen(QColor(220, 224, 230));
         p.drawText(QRect(15, 111, 150, 18),
             Qt::AlignLeft | Qt::AlignVCenter,
-            vehicle ? QStringLiteral("Lenkung") : QStringLiteral("Stick X"));
+            vehicle ? KbmOverlayText("overlay_steering") : KbmOverlayText("overlay_stick"));
 
         p.drawText(QRect(210, 111, 57, 18),
             Qt::AlignRight | Qt::AlignVCenter,
@@ -538,21 +547,21 @@ protected:
         p.drawText(QRect(15, 151, 252, 20),
             Qt::AlignLeft | Qt::AlignVCenter,
             hold > 0
-                ? QStringLiteral("Gasdruck gehalten: %1 %").arg(hold)
-                : QStringLiteral("Gasdruck-Halter aus"));
+                ? KbmOverlayText("overlay_held").arg(hold)
+                : KbmOverlayText("overlay_hold_off"));
 
         const QString profileName =
-            profile == 1 ? QStringLiteral("Fahrzeug") :
-            profile == 2 ? QStringLiteral("Zielen") :
-                           QStringLiteral("Zu Fuß");
+            profile == 1 ? KbmOverlayText("overlay_profile_vehicle") :
+            profile == 2 ? KbmOverlayText("overlay_profile_aim") :
+                           KbmOverlayText("overlay_profile_foot");
 
         p.setPen(QColor(205, 208, 215));
 
         p.drawText(QRect(15, 173, 252, 18),
             Qt::AlignLeft | Qt::AlignVCenter,
-            QStringLiteral("Mausprofil: %1 · %2")
+            KbmOverlayText("overlay_profile")
                 .arg(profileName)
-                .arg(sensitivity, 0, 'f', 1));
+                .arg(sensitivity, 0, 'f', 2));
     }
 
 private:
@@ -565,6 +574,7 @@ private:
 
     QTimer repaintTimer;
 
+    QString hudKey;
     bool enabled = false;
     bool dirty = true;
     bool vehicle = false;
@@ -574,7 +584,7 @@ private:
     int steering = 0;
     int hold = 0;
     int profile = 0;
-    double sensitivity = 13.0;
+    double sensitivity = KbmDriving::FootSensitivity;
 
     void syncVisibility()
     {
@@ -619,6 +629,7 @@ private:
         QObject::disconnect(destroyConnection);
 
         session = s;
+        hudKey = s ? s->InputHudKey() : QString();
         enabled = false;
 
         gas = brake = steering = hold = profile = 0;
@@ -5739,6 +5750,8 @@ renderer_backend_ready:
         const bool preserve_startup_warmup = s && startup_warmup_preserve_next_session_change;
         startup_warmup_preserve_next_session_change = false;
         session = s;
+        if(session)
+            session->SetLocalInputActive(isActive());
         stream_session_active.storeRelease(s ? 1 : 0);
         startup_video_visible_generation.fetchAndAddRelaxed(1);
         grab_input = 0;
@@ -8330,6 +8343,14 @@ bool QmlMainWindow::event(QEvent *event)
         mouse_look_capture_timer->start();
     }
     switch (event->type()) {
+    case QEvent::WindowDeactivate:
+        if(session)
+            session->SetLocalInputActive(false);
+        break;
+    case QEvent::WindowActivate:
+        if(session)
+            session->SetLocalInputActive(true);
+        break;
     case QEvent::MouseMove:
     case QEvent::MouseButtonPress:
     case QEvent::MouseButtonRelease:
