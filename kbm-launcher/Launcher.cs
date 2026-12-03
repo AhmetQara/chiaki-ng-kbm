@@ -185,6 +185,10 @@ namespace ChiakiMouseLauncher
 		TrackBar sensitivity, deadzone, bitrate;
         TrackBar vehicleThrottle, vehicleBrake;
         Label vehicleThrottleValue, vehicleBrakeValue;
+
+        CheckBox vehicleRampEnabled, vehicleRampSmooth;
+        TrackBar vehicleRampDuration;
+        Label vehicleRampDurationValue;
 		Label sensValue, deadValue, bitValue, status;
 		CheckBox invertY, mouseOnAtStart;
 		Button fps30, fps60;
@@ -497,6 +501,45 @@ namespace ChiakiMouseLauncher
             opts.Controls.Add(SliderRow(
                 "Gas pedal (normal)", vehicleThrottle, vehicleThrottleValue));
 
+            vehicleRampEnabled = Check("Automatic throttle increase");
+            opts.Controls.Add(vehicleRampEnabled);
+
+            vehicleRampDuration = Slider(5, 100, 40);
+            vehicleRampDuration.SmallChange = 1;
+            vehicleRampDuration.LargeChange = 5;
+
+            vehicleRampDurationValue = Text_("4.0 s", 10f, true, Theme.Text);
+
+            vehicleRampDuration.ValueChanged += delegate {
+                vehicleRampDurationValue.Text =
+                    (vehicleRampDuration.Value / 10.0)
+                    .ToString("0.0", CultureInfo.InvariantCulture) + " s";
+            };
+
+            opts.Controls.Add(SliderRow(
+                "Time to full throttle",
+                vehicleRampDuration,
+                vehicleRampDurationValue));
+
+            vehicleRampSmooth = Check("Smooth throttle increase");
+            vehicleRampSmooth.Checked = true;
+            opts.Controls.Add(vehicleRampSmooth);
+
+            vehicleRampEnabled.CheckedChanged += delegate {
+                vehicleRampDuration.Enabled = vehicleRampEnabled.Checked;
+                vehicleRampSmooth.Enabled = vehicleRampEnabled.Checked;
+            };
+
+            vehicleRampDuration.Enabled = false;
+            vehicleRampSmooth.Enabled = false;
+
+            Label rampInfo = Text_(
+                "Hold W to increase throttle. Shift gives instant 100%.",
+                8.8f, false, Theme.Muted);
+            rampInfo.MaximumSize = new Size(480, 0);
+            rampInfo.Margin = new Padding(0, 0, 0, 8);
+            opts.Controls.Add(rampInfo);
+
             vehicleBrake = Slider(1, 100, 100);
             vehicleBrakeValue = Text_("100%", 10f, true, Theme.Text);
             vehicleBrake.ValueChanged += delegate {
@@ -780,6 +823,16 @@ namespace ChiakiMouseLauncher
                 vehicleBrake.Value = Clamp(
                     ToInt(Get(s, "vehicle_brake_percent"), 100),
                     vehicleBrake);
+
+                vehicleRampDuration.Value = Clamp(
+                    ToInt(Get(s, "vehicle_ramp_ms"), 4000) / 100,
+                    vehicleRampDuration);
+
+                vehicleRampSmooth.Checked =
+                    ToBool(Get(s, "vehicle_ramp_smooth"), true);
+
+                vehicleRampEnabled.Checked =
+                    ToBool(Get(s, "vehicle_ramp_enabled"), false);
 				vehExitAim.Checked = false;
 				vehBeep.Checked = false;
 				SelectButton(vehLeft, Convert.ToString(Get(s, "vehicle_mouse_left")), "r1");
@@ -816,6 +869,10 @@ namespace ChiakiMouseLauncher
 			SetFps(60); bitrate.Value = 10;
             vehicleThrottle.Value = 50;
             vehicleBrake.Value = 100;
+
+            vehicleRampEnabled.Checked = false;
+            vehicleRampSmooth.Checked = true;
+            vehicleRampDuration.Value = 40;
 			vehAuto.Checked = false; vehBeep.Checked = false;
 			vehExitE.Checked = true; vehExitAim.Checked = false; vehDetect.Checked = true;
 			SelectButton(vehLeft, "r1", "r1");
@@ -851,6 +908,18 @@ namespace ChiakiMouseLauncher
                         RegistryValueKind.String);
                     s.SetValue("vehicle_brake_percent",
                         vehicleBrake.Value.ToString(inv),
+                        RegistryValueKind.String);
+
+                    s.SetValue("vehicle_ramp_enabled",
+                        vehicleRampEnabled.Checked ? "true" : "false",
+                        RegistryValueKind.String);
+
+                    s.SetValue("vehicle_ramp_smooth",
+                        vehicleRampSmooth.Checked ? "true" : "false",
+                        RegistryValueKind.String);
+
+                    s.SetValue("vehicle_ramp_ms",
+                        (vehicleRampDuration.Value * 100).ToString(inv),
                         RegistryValueKind.String);
 					s.SetValue("vehicle_beep", vehBeep.Checked ? "true" : "false", RegistryValueKind.String);
 					s.SetValue("vehicle_mouse_left", PsButtonNames[Math.Max(0, vehLeft.SelectedIndex)], RegistryValueKind.String);

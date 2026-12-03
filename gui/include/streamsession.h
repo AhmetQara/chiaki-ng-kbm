@@ -260,6 +260,16 @@ class StreamSession : public QObject
         int drive_throttle_percent = 50;
         int drive_brake_percent = 100;
 
+        bool drive_ramp_enabled = false;
+        bool drive_ramp_smooth = true;
+        int drive_ramp_ms = 4000;
+
+        QElapsedTimer drive_accel_clock;
+        QTimer *drive_ramp_timer = nullptr;
+
+        void SetDriveAcceleration(bool down);
+        uint8_t CurrentDriveThrottle() const;
+
         bool drive_accel_down = false;
         bool drive_brake_down = false;
         bool drive_boost_down = false;

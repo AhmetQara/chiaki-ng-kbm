@@ -584,6 +584,16 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
         drive_brake_percent = std::clamp(
             ml.value("settings/vehicle_brake_percent", 100).toInt(),
             1, 100);
+        drive_ramp_enabled =
+            ml.value("settings/vehicle_ramp_enabled", false).toBool();
+
+        drive_ramp_smooth =
+            ml.value("settings/vehicle_ramp_smooth", true).toBool();
+
+        drive_ramp_ms = std::clamp(
+            ml.value("settings/vehicle_ramp_ms", 4000).toInt(),
+            500, 10000);
+
         drive_auto = ml.value("settings/vehicle_auto", false).toBool();
 		drive_beep = ml.value("settings/vehicle_beep", false).toBool();
 		drive_exit_on_interact = ml.value("settings/vehicle_exit_on_interact", true).toBool();
@@ -622,7 +632,33 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 		veh_timer->start();
 	mouse_look_acc_x = mouse_look_acc_y = 0;
 	mouse_look_smooth_x = mouse_look_smooth_y = 0.0;
-	mouse_look_timer = new QTimer(this);
+	drive_ramp_timer = new QTimer(this);
+    drive_ramp_timer->setTimerType(Qt::PreciseTimer);
+    drive_ramp_timer->setInterval(10);
+
+    connect(drive_ramp_timer, &QTimer::timeout, this, [this] {
+        if(!session_started || !drive_mode ||
+           !drive_accel_down || !drive_ramp_enabled ||
+           !drive_accel_clock.isValid())
+        {
+            drive_ramp_timer->stop();
+            return;
+        }
+
+        const bool finished =
+            drive_accel_clock.elapsed() >= drive_ramp_ms;
+
+        if(finished)
+            drive_ramp_timer->stop();
+
+        // Shift already outputs full throttle.
+        // Step mode only needs an update at the deadline.
+        if(!drive_boost_down &&
+           (drive_ramp_smooth || finished))
+            SendFeedbackState();
+    });
+
+    mouse_look_timer = new QTimer(this);
 	mouse_look_timer->setTimerType(Qt::PreciseTimer);
 	mouse_look_timer->setInterval(MOUSE_LOOK_UPDATE_INTERVAL_MS);
 	connect(mouse_look_timer, &QTimer::timeout, this, &StreamSession::MouseLookTick);
@@ -830,6 +866,7 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 
 StreamSession::~StreamSession()
 {
+    ResetDriveInputs();
 	mic_active.storeRelaxed(false);
 	StopAudioOutDrainThread();
 	if(audio_out)
@@ -949,6 +986,7 @@ void StreamSession::Start()
 
 void StreamSession::Stop()
 {
+    ResetDriveInputs();
 	mic_active.storeRelaxed(false);
 	chiaki_session_stop(&session);
 }
@@ -1088,8 +1126,63 @@ void StreamSession::SetMouseButton(uint32_t bit, int analog, bool down)
 		mouse_state.buttons &= ~bit;
 }
 
+void StreamSession::SetDriveAcceleration(bool down)
+{
+    if(drive_accel_down == down)
+        return;
+
+    drive_accel_down = down;
+
+    if(down && drive_ramp_enabled &&
+       drive_throttle_percent < 100)
+    {
+        drive_accel_clock.start();
+        if(drive_ramp_timer)
+            drive_ramp_timer->start();
+    }
+    else
+    {
+        if(drive_ramp_timer)
+            drive_ramp_timer->stop();
+
+        drive_accel_clock.invalidate();
+    }
+}
+
+uint8_t StreamSession::CurrentDriveThrottle() const
+{
+    if(!drive_mode || !drive_accel_down)
+        return 0;
+
+    // Instant full throttle always takes priority.
+    if(drive_boost_down)
+        return 255;
+
+    double throttle = drive_throttle_percent;
+
+    if(drive_ramp_enabled && drive_accel_clock.isValid())
+    {
+        const double progress = std::clamp(
+            static_cast<double>(drive_accel_clock.elapsed()) /
+                static_cast<double>(drive_ramp_ms),
+            0.0, 1.0);
+
+        if(drive_ramp_smooth)
+            throttle += (100.0 - throttle) * progress;
+        else if(progress >= 1.0)
+            throttle = 100.0;
+    }
+
+    return static_cast<uint8_t>(
+        std::lround(throttle * 255.0 / 100.0));
+}
+
 void StreamSession::ResetDriveInputs()
 {
+    if(drive_ramp_timer)
+        drive_ramp_timer->stop();
+
+    drive_accel_clock.invalidate();
     drive_accel_down = false;
     drive_brake_down = false;
     drive_boost_down = false;
@@ -1101,12 +1194,7 @@ void StreamSession::ApplyDriveInputs(ChiakiControllerState &state)
     if(!drive_mode)
         return;
 
-    const int throttle = drive_boost_down
-        ? 100 : drive_throttle_percent;
-
-    const uint8_t gas = drive_accel_down
-        ? static_cast<uint8_t>((throttle * 255 + 50) / 100)
-        : 0;
+    const uint8_t gas = CurrentDriveThrottle();
 
     const uint8_t brake = drive_brake_down
         ? static_cast<uint8_t>((drive_brake_percent * 255 + 50) / 100)
@@ -1387,7 +1475,7 @@ void StreamSession::HandleKeyboardEvent(QKeyEvent *event)
 	{
 		// In vehicle mode forward / back are also gas (R2) / brake-reverse (L2)
 		if(button == static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_UP))
-			drive_accel_down = press_event;
+			SetDriveAcceleration(press_event);
 		else if(button == static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_DOWN))
 			drive_brake_down = press_event;
 	}
